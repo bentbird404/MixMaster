@@ -59,7 +59,9 @@
   <label class="field" style="margin-top:14px"><span>Audio (optional)</span></label>
   <p class="mut" style="margin-top:-6px">Leave empty to download it from BBC on the next page, or upload an mp3/m4a you already have.</p>
   <input type="file" name="audio" accept="audio/*,.m4a,.mp3">
-  <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="primary">Go</button></div>
+  <div class="row" style="margin-top:14px"><span class="spacer"></span>
+    <label class="mut" title="Queue it to download and split straight away, instead of opening its details first"><input type="checkbox" name="auto" value="1" checked> Auto process with defaults</label>
+    <button class="primary">Go</button></div>
 </form>
 {% endif %}
 

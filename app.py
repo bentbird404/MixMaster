@@ -59,6 +59,15 @@ def index():
 def new():
     f = request.files.get("html")
     url = (request.form.get("url") or "").strip()
+    a = request.files.get("audio")
+    auto = request.form.get("auto") == "1"
+    if auto and url and ALLOW_FETCH and not (f and f.filename) and not (a and a.filename):
+        # same as "Queue selected": the queue fetches the page, downloads and splits
+        pid = bbcparse.episode_pid(url)
+        if not pid:
+            return render_template("index.html", jobs=jobs.library(), allow_fetch=ALLOW_FETCH,
+                                   error="Use a BBC Sounds episode link like https://www.bbc.co.uk/sounds/play/m0034bt8"), 400
+        return _queue_and_home(pid)
     try:
         if f and f.filename:
             html = f.read().decode("utf-8", "replace")
@@ -71,12 +80,25 @@ def new():
     except Exception as e:
         return render_template("index.html", jobs=jobs.library(), allow_fetch=ALLOW_FETCH,
                                error=f"Couldn't read that page: {e}"), 400
-    a = request.files.get("audio")
     existing = jobs.find_by_pid(mix.episode_pid)
-    if existing:   # one version per episode: open the one we have
+    if existing and not auto:   # one version per episode: open the one we have
         return redirect(url_for("job_page", jid=existing["id"], existing=1))
-    job = jobs.create(mix, (a.filename, a) if a and a.filename else None)
-    return redirect(url_for("job_page", jid=job["id"]))
+    if not existing:
+        existing = jobs.create(mix, (a.filename, a) if a and a.filename else None)
+    if auto:
+        return _queue_and_home(mix.episode_pid, f"{mix.brand}: {mix.episode_title}")
+    return redirect(url_for("job_page", jid=existing["id"]))
+
+
+def _queue_and_home(pid, title=""):
+    j = jobs.find_by_pid(pid)
+    if j and j["process"]["state"] == "done":
+        return redirect(url_for("job_page", jid=j["id"], existing=1))
+    if not title:
+        e = next((e for e in (catalog.load_cache() or {}).get("episodes", []) if e["pid"] == pid), None)
+        title = f"{e['show']}: {e['title']}" if e else pid
+    jobs.queue_add([dict(pid=pid, title=title)], True)
+    return redirect("/#queue")
 
 
 @app.get("/job/<jid>")
