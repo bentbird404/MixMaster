@@ -1,5 +1,22 @@
 {% extends "base.html" %}
 {% block body %}
+<section class="card"><h2>{{ 'Your mixes' if is_admin else 'Available Episodes' }}</h2>
+<div class="lib" id="lib">
+{% for j in jobs %}
+  <div class="lib-row" data-id="{{ j.id }}">
+    <img class="thumb" src="/job/{{ j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
+    <a class="lib-main" href="{{ ('/job/' ~ j.id) if is_admin else ('/job/' ~ j.id ~ '/listen') }}"><b>{{ j.mix.artist }}</b><br><span class="mut">{{ j.mix.album if is_admin else j|edition }}</span></a>
+    {% if is_admin %}<span class="pill {{ 'done' if j.process.state == 'done' }}">{% if j.process.state == 'done' %}Available{% elif j.process.state in ('waiting','running') %}processing{% elif j.audio.state == 'downloading' %}downloading{% elif j.audio.state == 'ready' %}audio ready{% else %}not downloaded{% endif %}</span>{% endif %}
+    <span class="icons">
+      {% if j.audio.state == 'ready' %}<a class="ibtn" href="/job/{{ j.id }}/listen" title="Listen and edit">{% include "icon_play.svg" %}</a>{% else %}<span class="ibtn off" title="Download the audio to listen">{% include "icon_play.svg" %}</span>{% endif %}
+      {% if is_admin %}<a class="ibtn" href="/job/{{ j.id }}" title="Edit">{% include "icon_edit.svg" %}</a>{% endif %}
+      {% if j.process.state == 'done' %}<a class="ibtn" href="/job/{{ j.id }}/zip" title="Download zip">{% include "icon_download.svg" %}</a>{% else %}<span class="ibtn off" title="Nothing saved yet">{% include "icon_download.svg" %}</span>{% endif %}
+      {% if is_admin %}<button class="ibtn danger" data-del="{{ j.id }}" data-name="{{ j.mix.artist }} · {{ j.mix.album }}" data-out="{{ (j.process.outdir or '')|hostpath }}" title="Delete">{% include "icon_trash.svg" %}</button>{% endif %}
+    </span>
+  </div>
+{% else %}<p class="mut">{{ 'None yet.' if is_admin else 'No episodes are ready yet.' }}</p>{% endfor %}
+</div></section>
+
 {% if is_admin %}
 <section class="card" id="requests" hidden>
   <div class="card-head"><h2>Requests</h2><span class="mut">Approving queues the episode and splits it. The user is emailed when it's ready.</span></div>
@@ -7,7 +24,7 @@
 </section>
 {% if allow_fetch %}
 <section class="card" id="latest">
-  <div class="card-head"><div><h2>Latest episodes</h2><div class="mut" id="lt-meta">Loading…</div></div>
+  <div class="card-head"><div><h2>Available Episodes</h2><div class="mut" id="lt-meta">Loading…</div></div>
     <button id="lt-refresh" title="Fetch the list again from BBC">Refresh</button></div>
   <div class="row lt-tools">
     <input type="text" id="lt-q" placeholder="Search show, title or artist…" style="flex:1;min-width:180px">
@@ -29,41 +46,23 @@
 </section>
 {% endif %}
 
-<h1 id="new">New mix</h1>
-<p class="mut">Pick an episode above, or give a BBC Sounds link. You'll check the details before anything is downloaded.</p>
-{% if error %}<div class="warn">{{ error }}</div>{% endif %}
-<form class="card" method="post" action="/new" enctype="multipart/form-data">
+<form class="card" id="new" method="post" action="/new" enctype="multipart/form-data">
+  <div class="card-head"><div><h2>Add unlisted</h2><div class="mut">An episode that isn't in the list above. You'll check the details before anything is downloaded.</div></div></div>
+  {% if error %}<div class="warn">{{ error }}</div><script>addEventListener("DOMContentLoaded", () => document.getElementById("new").scrollIntoView())</script>{% endif %}
   <input type="hidden" name="csrf" value="{{ csrf_token }}">
-  <h3 style="margin-top:0">BBC Sounds page</h3>
   {% if allow_fetch %}
-  <label class="field"><span>Episode link</span>
+  <label class="field"><span>BBC Sounds episode link</span>
     <input type="text" name="url" id="url" placeholder="https://www.bbc.co.uk/sounds/play/m0034bt8"></label>
   <p class="mut">or upload the saved page (in Safari: File → Save As, Format: Page Source)</p>
-  {% else %}<p class="mut">Upload the saved page (in Safari: File → Save As, Format: Page Source)</p>{% endif %}
+  {% else %}<p class="mut">Upload the saved BBC Sounds page (in Safari: File → Save As, Format: Page Source)</p>{% endif %}
   <input type="file" name="html" accept=".html,.htm">
-  <h3>Audio (optional)</h3>
-  <p class="mut">Leave empty to download it from BBC on the next page, or upload an mp3/m4a you already have.</p>
+  <label class="field" style="margin-top:14px"><span>Audio (optional)</span></label>
+  <p class="mut" style="margin-top:-6px">Leave empty to download it from BBC on the next page, or upload an mp3/m4a you already have.</p>
   <input type="file" name="audio" accept="audio/*,.m4a,.mp3">
-  <p style="margin-top:18px"><button class="primary big">Go</button></p>
+  <div class="row" style="margin-top:14px"><span class="spacer"></span><button class="primary">Go</button></div>
 </form>
 {% endif %}
 
-<section class="card"><h2>{{ 'Your mixes' if is_admin else 'Available Episodes' }}</h2>
-<div class="lib" id="lib">
-{% for j in jobs %}
-  <div class="lib-row" data-id="{{ j.id }}">
-    <img class="thumb" src="/job/{{ j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
-    <a class="lib-main" href="{{ ('/job/' ~ j.id) if is_admin else ('/job/' ~ j.id ~ '/listen') }}"><b>{{ j.mix.artist }}</b><br><span class="mut">{{ j.mix.album if is_admin else j|edition }}</span></a>
-    {% if is_admin %}<span class="pill {{ 'done' if j.process.state == 'done' }}">{% if j.process.state == 'done' %}split / saved{% elif j.process.state in ('waiting','running') %}processing{% elif j.audio.state == 'downloading' %}downloading{% elif j.audio.state == 'ready' %}audio ready{% else %}not downloaded{% endif %}</span>{% endif %}
-    <span class="icons">
-      {% if j.audio.state == 'ready' %}<a class="ibtn" href="/job/{{ j.id }}/listen" title="Listen and edit">{% include "icon_play.svg" %}</a>{% else %}<span class="ibtn off" title="Download the audio to listen">{% include "icon_play.svg" %}</span>{% endif %}
-      {% if is_admin %}<a class="ibtn" href="/job/{{ j.id }}" title="Edit">{% include "icon_edit.svg" %}</a>{% endif %}
-      {% if j.process.state == 'done' %}<a class="ibtn" href="/job/{{ j.id }}/zip" title="Download zip">{% include "icon_download.svg" %}</a>{% else %}<span class="ibtn off" title="Nothing saved yet">{% include "icon_download.svg" %}</span>{% endif %}
-      {% if is_admin %}<button class="ibtn danger" data-del="{{ j.id }}" data-name="{{ j.mix.artist }} · {{ j.mix.album }}" data-out="{{ (j.process.outdir or '')|hostpath }}" title="Delete">{% include "icon_trash.svg" %}</button>{% endif %}
-    </span>
-  </div>
-{% else %}<p class="mut">{{ 'None yet.' if is_admin else 'No episodes are ready yet.' }}</p>{% endfor %}
-</div></section>
 
 {% if is_admin %}<dialog id="del-dlg">
   <h2>Delete this mix?</h2>
@@ -73,7 +72,7 @@
   <div class="row" style="margin-top:16px"><span class="spacer"></span>
     <button id="del-cancel">Cancel</button><button class="primary danger-fill" id="del-ok">Delete</button></div>
 </dialog>
-<script src="{{ url_for('static', filename='home.js') }}?v=8"></script>
+<script src="{{ url_for('static', filename='home.js') }}?v=9"></script>
 {% else %}
 <section class="card" id="mine" hidden>
   <h2>Your Requests</h2>

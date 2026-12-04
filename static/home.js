@@ -56,12 +56,6 @@ function renderLatest() {
       <div class="lt-side"><span class="mut">${esc(e.released)}${e.duration ? " · " + mins(e.duration) : ""}</span>${expiryBadge(e.days_left)}${haveBadge(e)}</div>
     </div>`).join("") || `<p class="mut" style="padding:12px">${latest.episodes.length ? "Nothing matches." : "No episodes yet."}</p>`;
   $("#lt-count").textContent = eps.length !== latest.episodes.length ? `Showing ${eps.length} of ${latest.episodes.length}` : "";
-  list.querySelectorAll(".lt-row").forEach(row => row.onclick = ev => {
-    if (ev.target.closest(".pick")) return;
-    const e = latest.episodes.find(x => x.pid === row.dataset.pid);
-    list.querySelectorAll(".sel").forEach(r => r.classList.remove("sel")); row.classList.add("sel");
-    const u = $("#url"); u.value = e.url; u.classList.add("flash"); setTimeout(() => u.classList.remove("flash"), 900);
-  });
   list.querySelectorAll("[data-sel]").forEach(cb => cb.onchange = () => { cb.checked ? selected.add(cb.dataset.sel) : selected.delete(cb.dataset.sel); updateQueueBtn(); });
   updateQueueBtn();
 }

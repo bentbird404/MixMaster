@@ -68,7 +68,7 @@ pre.cmd{background:var(--input);border:1px solid var(--line);border-radius:8px;p
 .lt-tools{margin-bottom:10px}
 .lt-tools input[type=checkbox],.row label input[type=checkbox]{vertical-align:-2px}
 .lt-list{height:340px;overflow-y:auto;border:1px solid var(--line);border-radius:10px}
-.lt-row{display:flex;gap:12px;align-items:center;padding:8px 10px;height:68px;border-bottom:1px solid var(--line);cursor:pointer}
+.lt-row{display:flex;gap:12px;align-items:center;padding:8px 10px;height:68px;border-bottom:1px solid var(--line)}
 .lt-row:hover{background:var(--acc2)}
 .lt-row.sel{outline:2px solid var(--acc);outline-offset:-2px}
 .lt-row .thumb{width:52px;height:52px}
