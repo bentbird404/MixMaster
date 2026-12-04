@@ -73,10 +73,29 @@ def add(user, pid, title="", show="", image="", released="", expires=""):
                  created=time.time(), job=None, note="")
         reqs.append(r)
         _save(reqs)
+    if not needs_approval():
+        decide(r["id"], True, by="auto")
+        mailer.to_admin(f"Mixmaster request (queued): {r['show'] or r['title'] or pid}",
+                        f"{user} asked for:\n{r['show']}\n{r['title']}\n{r['url']}\n\n"
+                        f"Request approval is off, so it's been queued.\n{mailer.link('/#queue')}\n")
+        return r, "Requested and queued. You'll get an email when it's ready."
     mailer.to_admin(f"Mixmaster request: {r['show'] or r['title'] or pid}",
                     f"{user} asked for:\n{r['show']}\n{r['title']}\n{r['url']}\n\n"
                     f"Approve or decline it here:\n{mailer.link('/#requests')}\n")
     return r, "Requested. You'll get an email when it's ready."
+
+
+def needs_approval():
+    return settings.get().get("approve_requests", "on") != "off"
+
+
+def set_approval(on):
+    """Turn request approval on or off. Turning it off approves (queues) everything waiting."""
+    settings.update(dict(approve_requests="on" if on else "off"))
+    waiting = [] if on else [r["id"] for r in _load() if r["status"] == "pending"]
+    for rid in waiting:
+        decide(rid, True, by="auto")
+    return len(waiting)
 
 
 def decide(rid, approve, note="", by="admin"):

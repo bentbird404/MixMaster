@@ -154,7 +154,17 @@ def settings_page():
 def _settings(**kw):
     return render_template("settings.html", s=settings.get(), host_dir=settings.HOST_DIR,
                            deploy_dir=settings.DEPLOY_DIR, auto=auto.load(), next_auto=auto.next_run(),
-                           tz=os.environ.get("TZ") or "UTC", **kw)
+                           tz=os.environ.get("TZ") or "UTC",
+                           approve_requests=requests_store.needs_approval(), **kw)
+
+
+@app.post("/settings/requests")
+def settings_requests():
+    on = request.form.get("value") == "on"
+    n = requests_store.set_approval(on)
+    msg = ("Requests wait for your approval" if on else "Requests are queued straight away"
+           + (f"; queued {n} that were waiting" if n else ""))
+    return _settings(req_msg=msg)
 
 
 @app.route("/account", methods=["GET", "POST"])

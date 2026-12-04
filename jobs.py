@@ -471,11 +471,16 @@ _qwake = threading.Event()
 ON_QUEUE_DONE = []   # callbacks(queue_item, job) after a queued episode finishes
 
 
+_qsave_lock = threading.Lock()
+
+
 def _qsave():
-    os.makedirs(os.path.dirname(QFILE), exist_ok=True)
-    with open(QFILE + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(QUEUE, f)
-    os.replace(QFILE + ".tmp", QFILE)
+    # the worker and web requests both save; one at a time, or they trip over the same temp file
+    with _qsave_lock:
+        os.makedirs(os.path.dirname(QFILE), exist_ok=True)
+        with open(QFILE + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(list(QUEUE), f)
+        os.replace(QFILE + ".tmp", QFILE)
 
 
 def queue_add(items, process, by=""):
