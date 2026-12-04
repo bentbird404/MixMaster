@@ -148,8 +148,14 @@ def _next():
     return n if n.startswith("/") and not n.startswith("//") and "\\" not in n else "/"
 
 
+TRUST_PROXY = os.environ.get("MIXMASTER_TRUST_PROXY", "0") == "1"
+
+
 def _ip():
-    return "ip:" + (request.remote_addr or "?")
+    """Client IP for rate limits. Behind Cloudflare every visitor arrives from a few edge IPs,
+    so use the address Cloudflare reports when the proxy is trusted."""
+    cf = request.headers.get("CF-Connecting-IP", "").strip() if TRUST_PROXY else ""
+    return "ip:" + (cf[:64] or request.remote_addr or "?")
 
 
 # ---------- one-time codes (RFC 6238 TOTP: SHA-1, 30 s, 6 digits) ----------

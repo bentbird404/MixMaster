@@ -65,19 +65,3 @@ services:
       - ./control:/control                      # VPN settings + restart requests (see deploy/)
     restart: unless-stopped
 
-  # Optional: reach the app from the internet through Cloudflare Tunnel (no open ports).
-  # Start with: docker compose --profile tunnel up -d   (needs TUNNEL_TOKEN in .env)
-  # In Cloudflare, point the tunnel's public hostname at http://HOST_IP:WEB_PORT.
-  cloudflared:
-    image: cloudflare/cloudflared:2026.11.1
-    container_name: mixmaster-tunnel
-    profiles: [tunnel]
-    command: tunnel --no-autoupdate run
-    environment:
-      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
-    network_mode: host                          # reaches the app on HOST_IP like a LAN client
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    user: "65532:65532"
-    restart: unless-stopped

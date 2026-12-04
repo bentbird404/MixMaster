@@ -68,21 +68,25 @@ Compare `src/compose.yaml` and `src/.env.example` with your copies when they cha
 
 ## Email
 Set the `SMTP_*` values and `MIXMASTER_ADMIN_EMAIL` in `.env`. The app's traffic goes out
-through the VPN, so use port 587 or 465 (many VPNs block port 25). Without email, signups
+through the VPN, so use port 587 or 465 (many VPNs block port 25). iCloud Mail and Gmail both
+work with an app-specific password; see the comments in `.env.example`. Without email, signups
 can't be confirmed; the admin can still add users on the Users page.
 
-## Internet access with Cloudflare Tunnel
-No ports are opened on your router; Cloudflare connects out to it.
-1. In Cloudflare (Zero Trust → Networks → Tunnels) create a tunnel, choose Docker, and copy
-   its token into `.env` as `TUNNEL_TOKEN`.
-2. Add a public hostname, e.g. `mixes.example.com`, service `HTTP`, URL `HOST_IP:WEB_PORT`.
-3. In `.env` set `MIXMASTER_PUBLIC_URL=https://mixes.example.com`, `MIXMASTER_TRUST_PROXY=1`,
-   a strong `MIXMASTER_ADMIN_PASSWORD` and the email settings.
-4. `docker compose --profile tunnel up -d`, then open the https address and log in as admin
-   to set up the authenticator.
+## Internet access (reverse proxy)
+Put an HTTPS reverse proxy on the server in front of the app, e.g. Caddy, with the router
+forwarding 443 to the server and a DNS record for your subdomain (Cloudflare-proxied works):
+```
+mixes.example.com {
+    reverse_proxy HOST_IP:WEB_PORT
+}
+```
+Use `HOST_IP` (the app listens on the LAN IP, not `localhost`), then `sudo systemctl reload caddy`.
+In `.env` set `MIXMASTER_PUBLIC_URL=https://mixes.example.com`, `MIXMASTER_TRUST_PROXY=1`,
+a strong `MIXMASTER_ADMIN_PASSWORD` and the email settings, then `docker compose up -d`.
+Open the https address and log in as admin to set up the authenticator.
+
 `MIXMASTER_SECURE_COOKIES=1` keeps the login cookie to https only; then also use the https
-address at home instead of `http://HOST_IP:WEB_PORT`. Optionally put Cloudflare Access in front
-of the admin pages for one more layer.
+address at home instead of `http://HOST_IP:WEB_PORT`.
 
 ## Security
 Keep `.env` and `control/` out of git (see `.gitignore`); they hold secrets. Only the admin
