@@ -216,14 +216,30 @@ def fetch_page(pid_or_url, log=print):
     return http_get(f"https://www.bbc.co.uk/sounds/play/{pid}", log=log).decode("utf-8")
 
 
+def _refusal(result):
+    """Plain words for media selector refusals."""
+    if result == "geolocation":
+        return "BBC thinks this server is outside the UK. Check the VPN is connected to a UK server."
+    if result in ("selectionunavailable", "notfound"):
+        return "BBC no longer offers this episode (it has probably expired), so it can't be downloaded."
+    return f"BBC refused the download ({result}). Is traffic going through the UK VPN?"
+
+
 def stream_url(version_pid, log=print):
     """Ask BBC media selector for the HLS stream (UK only). Returns the best https HLS href.
     The signed link is valid ~6h, so call this right before downloading."""
     url = ("https://open.live.bbc.co.uk/mediaselector/6/select/version/2.0/"
            f"mediaset/pc/vpid/{version_pid}/format/json")
-    j = json.loads(http_get(url, log=log))
+    import urllib.error
+    try:
+        j = json.loads(http_get(url, tries=3, log=log))
+    except urllib.error.HTTPError as e:   # it answers 403/404 with a JSON reason
+        try:
+            j = json.loads(e.read())
+        except Exception:
+            raise e
     if "media" not in j:
-        raise RuntimeError(f"Media selector refused: {j.get('result', j)} (is traffic routed via the UK?)")
+        raise RuntimeError(_refusal(j.get("result")))
     best = max(j["media"], key=lambda m: int(m.get("bitrate") or 0))
     conns = [c for c in best["connection"] if c["protocol"] == "https" and c["transferFormat"] == "hls"]
     conns.sort(key=lambda c: int(c.get("priority") or 99))
