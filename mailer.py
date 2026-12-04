@@ -69,4 +69,7 @@ def send(to, subject, body):
 
 
 def to_admin(subject, body):
+    if not ADMIN_EMAIL:
+        LOG.info("MIXMASTER_ADMIN_EMAIL isn't set; admin email not sent: %s", subject)
+        return False
     return send(ADMIN_EMAIL, subject, body)
