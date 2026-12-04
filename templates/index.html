@@ -48,7 +48,7 @@
 </form>
 {% endif %}
 
-<section class="card"><h2>{{ 'Your mixes' if is_admin else 'Mixes' }}</h2>
+<section class="card"><h2>{{ 'Your mixes' if is_admin else 'Available Episodes' }}</h2>
 <div class="lib" id="lib">
 {% for j in jobs %}
   <div class="lib-row" data-id="{{ j.id }}">
@@ -62,7 +62,7 @@
       {% if is_admin %}<button class="ibtn danger" data-del="{{ j.id }}" data-name="{{ j.mix.artist }} · {{ j.mix.album }}" data-out="{{ (j.process.outdir or '')|hostpath }}" title="Delete">{% include "icon_trash.svg" %}</button>{% endif %}
     </span>
   </div>
-{% else %}<p class="mut">{{ 'None yet.' if is_admin else 'No mixes are ready yet.' }}</p>{% endfor %}
+{% else %}<p class="mut">{{ 'None yet.' if is_admin else 'No episodes are ready yet.' }}</p>{% endfor %}
 </div></section>
 
 {% if is_admin %}<dialog id="del-dlg">
@@ -73,18 +73,21 @@
   <div class="row" style="margin-top:16px"><span class="spacer"></span>
     <button id="del-cancel">Cancel</button><button class="primary danger-fill" id="del-ok">Delete</button></div>
 </dialog>
-<script src="{{ url_for('static', filename='home.js') }}?v=5"></script>
+<script src="{{ url_for('static', filename='home.js') }}?v=6"></script>
 {% else %}
+<section class="card" id="mine" hidden>
+  <h2>Your Requests</h2>
+  <div class="lt-list auto" id="v-mine"></div>
+</section>
 <section class="card" id="ask">
-  <div class="card-head"><div><h2>Request a mix</h2><div class="mut" id="v-meta">Loading the latest episodes…</div></div></div>
+  <div class="card-head"><div><h2>Request an Episode</h2><div class="mut" id="v-meta">Loading the latest episodes…</div></div></div>
   <input type="text" id="v-q" placeholder="Search show or title…" style="width:100%;margin-bottom:8px">
   <div class="lt-list" id="v-list"></div>
   <div class="row" style="margin-top:10px">
     <input type="text" id="v-url" placeholder="…or paste a BBC Sounds episode link" style="flex:1;min-width:200px">
     <button id="v-url-go">Request</button></div>
   <div id="v-msg"></div>
-  <div id="v-mine"></div>
 </section>
-<script src="{{ url_for('static', filename='viewer.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='viewer.js') }}?v=2"></script>
 {% endif %}
 {% endblock %}

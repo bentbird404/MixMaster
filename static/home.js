@@ -129,9 +129,7 @@ async function loadRequests() {
       <button class="icon go" data-rq="${esc(r.id)}" data-a="approve">Approve</button>
       <button class="icon danger" data-rq="${esc(r.id)}" data-a="decline">Decline</button></div>`).join("");
   $("#rq-list").querySelectorAll("[data-rq]").forEach(b => b.onclick = async () => {
-    const note = b.dataset.a === "decline" ? (prompt("Decline: add a note for the user (optional)") ?? null) : "";
-    if (note === null) return;
-    await post(`/api/requests/${b.dataset.rq}`, { action: b.dataset.a, note });
+    await post(`/api/requests/${b.dataset.rq}`, { action: b.dataset.a });
     loadRequests(); loadQueue(); loadLatest(false);
   });
 }

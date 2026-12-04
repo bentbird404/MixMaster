@@ -188,12 +188,19 @@ def api_request_add():
         pid = None
     if not auth.is_admin() and len([r for r in requests_store.for_user(g.user) if r["status"] == "pending"]) >= 10:
         return jsonify(error="You have 10 requests waiting already"), 429
-    title, show = b.get("title", ""), b.get("show", "")
-    if pid and not title:   # a pasted link: name it from the latest list if it's there
-        e = next((e for e in (catalog.load_cache() or {}).get("episodes", []) if e["pid"] == pid), None)
-        title, show = (e["title"], e["show"]) if e else ("", "")
+    info = dict(title=b.get("title", ""), show=b.get("show", ""), image="", released="")
+    e = next((e for e in (catalog.load_cache() or {}).get("episodes", []) if e["pid"] == pid), None) if pid else None
+    if e:
+        info.update(title=e["title"], show=e["show"], image=e["image"], released=e["released"])
+    elif pid:   # a pasted link that isn't in the latest list: read its page
+        try:
+            m = bbcparse.parse(bbcparse.fetch_page(pid))
+            info.update(title=m.episode_title, show=m.brand, image=m.image_url.replace(bbcparse.ART_RECIPE, catalog.THUMB),
+                        released=m.date)
+        except Exception:
+            pass
     try:
-        r, msg = requests_store.add(g.user or "admin", pid, title, show)
+        r, msg = requests_store.add(g.user or "admin", pid, **info)
     except ValueError as e:
         return jsonify(error=str(e)), 400
     return jsonify(ok=True, message=msg)
@@ -390,7 +397,8 @@ def api_latest():
         mine = {r["pid"]: r["status"] for r in requests_store.for_user(g.user)}
         eps = [dict(pid=e["pid"], show=e["show"], title=e["title"], synopsis=e["synopsis"], image=e["image"],
                     released=e["released"], duration=e["duration"], days_left=e["days_left"],
-                    have=bool(e.get("job") and e["job"]["process"] == "done"), requested=mine.get(e["pid"]))
+                    job=e["job"]["id"] if e.get("job") and e["job"]["process"] == "done" else None,
+                    requested=mine.get(e["pid"]))
                for e in eps]
         data = dict(fetched=data.get("fetched"), errors=[])
     data["episodes"] = eps

@@ -124,3 +124,22 @@ details.inline summary::-webkit-details-marker{display:none}
 .req-row{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .req-row:first-child{border-top:0}
 .req-row b,.req-row span{overflow-wrap:anywhere}
+.lt-side.icons{flex-direction:row;align-items:center;gap:6px}
+.lt-list.auto{height:auto;max-height:340px}
+.ibtn.requested{background:var(--acc);border-color:var(--acc);color:#fff;cursor:default}
+.ibtn.declined{border-color:var(--err);color:var(--err);cursor:default}
+.ibtn.declined:hover{color:var(--err);border-color:var(--err)}
+/* listen page on phones: art beside the track, compact table without the start column */
+@media (max-width:600px){
+  .np{grid-template-columns:96px 1fr;gap:4px 14px;align-items:start}
+  .np .np-bar{margin-top:10px}
+  .np img{width:96px;height:96px}
+  .np>div{display:contents}
+  .np .np-no,.np .np-artist,.np .np-title{grid-column:2}
+  .np-artist{font-size:19px}.np-title{font-size:16px}
+  .np .np-bar,.np .np-bar+.row,.np audio,.np audio+.row{grid-column:1/-1}
+  .np img{grid-row:1/4}
+  .ltable{font-size:14px}
+  .ltable th,.ltable td{padding:6px 4px}
+  .ltable tr:not(.editing) th:nth-child(4),.ltable tr:not(.editing) td:nth-child(4){display:none}
+}

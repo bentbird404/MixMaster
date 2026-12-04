@@ -39,7 +39,7 @@ def for_user(user):
     return [r for r in _load() if user in r["users"]]
 
 
-def add(user, pid, title="", show=""):
+def add(user, pid, title="", show="", image="", released=""):
     """Returns (request, message). Joins an open request for the same episode."""
     if not pid:
         raise ValueError("That doesn't look like a BBC Sounds episode link")
@@ -55,7 +55,8 @@ def add(user, pid, title="", show=""):
                 _save(reqs)
             return r, "Already requested; you'll get an email when it's ready."
         r = dict(id=secrets.token_hex(4), pid=pid, title=str(title or "")[:200], show=str(show or "")[:200],
-                 url=f"https://www.bbc.co.uk/sounds/play/{pid}", users=[user], status="pending",
+                 url=f"https://www.bbc.co.uk/sounds/play/{pid}", users=[user],
+                 image=str(image or "")[:300], released=str(released or "")[:10], status="pending",
                  created=time.time(), job=None, note="")
         reqs.append(r)
         _save(reqs)
@@ -78,8 +79,7 @@ def decide(rid, approve, note="", by="admin"):
                        process=True, by="request: " + ", ".join(r["users"]))
     else:
         _tell(r, "Mixmaster: request declined",
-              f"Your request for {r['show'] or r['title'] or r['url']} was declined."
-              + (f"\n\nNote: {r['note']}" if r["note"] else ""))
+              f"Your request for {': '.join(x for x in (r['show'], r['title']) if x) or r['url']} was declined.")
     return r
 
 
