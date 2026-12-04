@@ -90,7 +90,10 @@ async function loadQueue() {
   $("#q-list").querySelectorAll("[data-retry]").forEach(b => b.onclick = async () => { await post("/api/queue/retry", { pid: b.dataset.retry }); loadQueue(); });
   return q;
 }
-if ($("#queue")) { loadQueue(); setInterval(loadQueue, 3000); }
+if ($("#queue")) {
+  loadQueue(); setInterval(loadQueue, 3000);
+  $("#q-start").onclick = async e => { e.target.disabled = true; try { await post("/api/queue/start"); } finally { e.target.disabled = false; } loadQueue(); };
+}
 
 // ---------- library delete ----------
 const dlg = $("#del-dlg");

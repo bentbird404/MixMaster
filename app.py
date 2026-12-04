@@ -490,6 +490,14 @@ def api_latest():
 
 @app.get("/api/queue")
 def api_queue():
+    if jobs.QUEUE and not jobs.queue_running():
+        jobs._start_worker()   # the worker stopped: start it again (failed items wait for Start)
+    return jsonify(jobs.queue_view())
+
+
+@app.post("/api/queue/start")
+def api_queue_start():
+    jobs.queue_kick()
     return jsonify(jobs.queue_view())
 
 

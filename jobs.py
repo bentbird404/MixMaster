@@ -524,49 +524,57 @@ def queue_view():
 
 def _queue_worker():
     while True:
-        _qwake.wait(5)
-        _qwake.clear()
-        while True:
-            q = next((x for x in QUEUE if x["state"] != "failed"), None)
-            if not q:
-                break
-            try:
-                q["state"] = "fetching page"
-                _qsave()
-                job = JOBS.get(q.get("job")) or find_by_pid(q["pid"])
-                if not job:
-                    mix = bbcparse.parse(bbcparse.fetch_page(q["url"], log=LOG.info))
-                    job = create(mix)
-                q["job"] = job["id"]
-                if job["audio"]["state"] != "ready":
-                    q["state"] = "downloading"
-                    _qsave()
-                    start_download(job)
-                    while job["audio"]["state"] == "downloading":
-                        time.sleep(2)
-                    if job["audio"]["state"] != "ready":
-                        raise RuntimeError(job["audio"].get("error") or job["audio"]["state"])
-                if q["process"] and job["process"]["state"] != "done":
-                    q["state"] = "processing"
-                    _qsave()
-                    start_process(job)
-                    while job["process"]["state"] in ("waiting", "running"):
-                        time.sleep(2)
-                    if job["process"]["state"] != "done":
-                        raise RuntimeError(job["process"].get("error") or job["process"]["state"])
-                LOG.info("queue: finished %s", q["pid"])
-                for cb in ON_QUEUE_DONE:
-                    try:
-                        cb(q, job)
-                    except Exception as e:
-                        LOG.info("queue: after-finish hook failed: %s", e)
-                with _lock:
-                    if q in QUEUE:
-                        QUEUE.remove(q)
-            except Exception as e:
-                LOG.info("queue: %s failed: %s", q["pid"], e)
-                q.update(state="failed", error=str(e))
+        try:
+            _queue_pass()
+        except Exception:   # never let the worker die (e.g. the NAS not ready right after a restart)
+            LOG.exception("queue: worker error; carrying on")
+            time.sleep(10)
+
+
+def _queue_pass():
+    _qwake.wait(5)
+    _qwake.clear()
+    while True:
+        q = next((x for x in QUEUE if x["state"] != "failed"), None)
+        if not q:
+            break
+        try:
+            q["state"] = "fetching page"
             _qsave()
+            job = JOBS.get(q.get("job")) or find_by_pid(q["pid"])
+            if not job:
+                mix = bbcparse.parse(bbcparse.fetch_page(q["url"], log=LOG.info))
+                job = create(mix)
+            q["job"] = job["id"]
+            if job["audio"]["state"] != "ready":
+                q["state"] = "downloading"
+                _qsave()
+                start_download(job)
+                while job["audio"]["state"] == "downloading":
+                    time.sleep(2)
+                if job["audio"]["state"] != "ready":
+                    raise RuntimeError(job["audio"].get("error") or job["audio"]["state"])
+            if q["process"] and job["process"]["state"] != "done":
+                q["state"] = "processing"
+                _qsave()
+                start_process(job)
+                while job["process"]["state"] in ("waiting", "running"):
+                    time.sleep(2)
+                if job["process"]["state"] != "done":
+                    raise RuntimeError(job["process"].get("error") or job["process"]["state"])
+            LOG.info("queue: finished %s", q["pid"])
+            for cb in ON_QUEUE_DONE:
+                try:
+                    cb(q, job)
+                except Exception as e:
+                    LOG.info("queue: after-finish hook failed: %s", e)
+            with _lock:
+                if q in QUEUE:
+                    QUEUE.remove(q)
+        except Exception as e:
+            LOG.info("queue: %s failed: %s", q["pid"], e)
+            q.update(state="failed", error=str(e))
+        _qsave()
 
 
 def start_queue():
@@ -577,8 +585,34 @@ def start_queue():
                 q["state"] = "waiting"
     except Exception:
         pass
-    threading.Thread(target=_queue_worker, daemon=True).start()
+    _start_worker()
+
+
+_qthread = None
+
+
+def _start_worker():
+    global _qthread
+    if _qthread is None or not _qthread.is_alive():
+        if _qthread is not None:
+            LOG.info("queue: worker had stopped; starting it again")
+        _qthread = threading.Thread(target=_queue_worker, daemon=True, name="queue")
+        _qthread.start()
     _qwake.set()
+
+
+def queue_kick():
+    """The Start button: retry failed items and make sure the worker is running."""
+    with _lock:
+        for q in QUEUE:
+            if q["state"] == "failed":
+                q.update(state="waiting", error=None)
+        _qsave()
+    _start_worker()
+
+
+def queue_running():
+    return _qthread is not None and _qthread.is_alive()
 
 
 def queue_retry(pid):

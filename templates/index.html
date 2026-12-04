@@ -58,7 +58,8 @@
 </section>
 
 <section class="card" id="queue" hidden>
-  <div class="card-head"><h2>Queue</h2><span class="mut">Downloads run one after another, even with this page closed.</span></div>
+  <div class="card-head"><div><h2>Queue</h2><div class="mut">Downloads run one after another, even with this page closed.</div></div>
+    <button id="q-start" title="Retry anything that failed and make sure the queue is running">Start queue</button></div>
   <div id="q-list"></div>
 </section>
 {% endif %}
@@ -91,7 +92,7 @@
   <div class="row" style="margin-top:16px"><span class="spacer"></span>
     <button id="del-cancel">Cancel</button><button class="primary danger-fill" id="del-ok">Delete</button></div>
 </dialog>
-<script src="{{ url_for('static', filename='home.js') }}?v=10"></script>
+<script src="{{ url_for('static', filename='home.js') }}?v=11"></script>
 {% else %}
 <section class="card" id="ask">
   <div class="card-head"><div><h2>Request an Episode</h2><div class="mut" id="v-meta">Loading the latest episodes…</div></div></div>
