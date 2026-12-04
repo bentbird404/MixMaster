@@ -388,6 +388,27 @@ def disable(name):
             _write_json(USERS, u)
 
 
+TYPES = ("listener", "host")
+
+
+def set_type(name, kind):
+    """listener: requests wait for the admin (unless approval is off). host: requests are queued at once."""
+    if kind not in TYPES:
+        raise ValueError("Pick listener or host")
+    with _ulock:
+        u = load_users()
+        if name not in u:
+            raise ValueError("No such user")
+        u[name]["type"] = kind
+        _write_json(USERS, u)
+
+
+def user_type(name):
+    if name == ADMIN_USER or name == "admin" and not ENABLED:
+        return "host"
+    return (load_users().get(name) or {}).get("type") or "listener"
+
+
 def delete_user(name):
     with _ulock:
         u = load_users()

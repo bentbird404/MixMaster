@@ -38,7 +38,7 @@
   <input type="hidden" name="value" value="{{ 'off' if approve_requests else 'on' }}">
   <div class="card-head"><h2>Episode requests</h2>{% if req_msg %}<span class="ok">✓ {{ req_msg }}</span>{% endif %}</div>
   <div class="row"><span style="flex:1"><b>Approve requests:</b> {{ 'On' if approve_requests else 'Off' }}<br>
-    <span class="mut">{{ "Each request waits on the home page for you to approve or decline it." if approve_requests else "Requests are queued to download and split straight away. You still get an email for each one." }}</span></span>
+    <span class="mut">{{ "Listeners' requests wait on the home page for you to approve or decline. Hosts' requests (set on the Users page) are queued straight away." if approve_requests else "Everyone's requests are queued to download and split straight away. You still get an email for each one." }}</span></span>
     <button class="{{ '' if approve_requests else 'go' }}">{{ 'Turn off' if approve_requests else 'Turn on' }}</button></div>
 </form>
 

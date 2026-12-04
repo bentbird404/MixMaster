@@ -73,11 +73,14 @@ def add(user, pid, title="", show="", image="", released="", expires=""):
                  created=time.time(), job=None, note="")
         reqs.append(r)
         _save(reqs)
-    if not needs_approval():
+    import auth
+    host = auth.user_type(user) == "host"
+    if host or not needs_approval():
         decide(r["id"], True, by="auto")
+        why = f"{user} is a host" if host else "Request approval is off"
         mailer.to_admin(f"Mixmaster request (queued): {r['show'] or r['title'] or pid}",
                         f"{user} asked for:\n{r['show']}\n{r['title']}\n{r['url']}\n\n"
-                        f"Request approval is off, so it's been queued.\n{mailer.link('/#queue')}\n")
+                        f"{why}, so it's been queued.\n{mailer.link('/#queue')}\n")
         return r, "Requested and queued. You'll get an email when it's ready."
     mailer.to_admin(f"Mixmaster request: {r['show'] or r['title'] or pid}",
                     f"{user} asked for:\n{r['show']}\n{r['title']}\n{r['url']}\n\n"

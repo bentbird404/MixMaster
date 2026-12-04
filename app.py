@@ -196,6 +196,8 @@ def users_page():
             act = f.get("action")
             if act == "approve":
                 auth.approve(name); msg = f"Approved {name}"
+            elif act == "type":
+                auth.set_type(name, f.get("value", "")); msg = f"{name} is now a {f.get('value')}"
             elif act == "disable":
                 auth.disable(name); msg = f"Turned off {name}"
             elif act == "delete":

@@ -92,6 +92,10 @@ your copies when they change.
   - **Approve new users** off: confirming their email is enough. Turning it off also lets in
     anyone already waiting.
 
+  New users are **listeners**: their episode requests wait for your approval. Make someone a
+  **host** on the Users page and their requests are queued straight away. **Approve
+  requests** in Settings turns approval off for everyone.
+
   Either way you're emailed about each signup. You can also add users yourself, turn them
   off, reset passwords and remove them. Users change their own password on the Account page.
   `MIXMASTER_SIGNUP=off` hides signup.

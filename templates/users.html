@@ -16,11 +16,16 @@
       <span class="mut">{{ "New users wait for you to approve them." if approval_on else "New users can log in as soon as they confirm their email. You'll still get an email for each one." }}</span></span>
     <button class="{{ '' if approval_on else 'go' }}">{{ 'Turn off' if approval_on else 'Turn on' }}</button>
   </form>
-  <p class="mut">Users can listen to and download finished mixes and request episodes. Nothing else. {% if signup_on %}People sign up at <code>/signup</code> and confirm their email{% if approval_on %}, then wait here for you to approve them{% else %}, then they can log in straight away{% endif %}.{% else %}Signup is off (<code>MIXMASTER_SIGNUP=off</code>).{% endif %} The admin login (<b>{{ admin_user }}</b>) is set in the server's <code>.env</code>.</p>
+  <p class="mut">Users can listen to and download finished mixes and request episodes. Nothing else. New users are <b>listeners</b>: their requests wait for your approval. <b>Hosts'</b> requests are queued straight away. {% if signup_on %}People sign up at <code>/signup</code> and confirm their email{% if approval_on %}, then wait here for you to approve them{% else %}, then they can log in straight away{% endif %}.{% else %}Signup is off (<code>MIXMASTER_SIGNUP=off</code>).{% endif %} The admin login (<b>{{ admin_user }}</b>) is set in the server's <code>.env</code>.</p>
   {% if users %}<div class="tablewrap"><table class="users">
-  <tr><th>User</th><th>Email</th><th>Status</th><th>Since</th><th></th></tr>
+  <tr><th>User</th><th>Email</th><th>Type</th><th>Status</th><th>Since</th><th></th></tr>
   {% for name, u in users %}<tr>
     <td><b>{{ name }}</b></td><td>{{ u.email }}</td>
+    <td>{% set host = u.type == 'host' %}<form method="post" action="/users" class="inline" title="{{ 'Hosts\' requests are queued straight away' if host else 'Listeners\' requests wait for your approval (unless approval is off in Settings)' }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="username" value="{{ name }}">
+      <input type="hidden" name="action" value="type"><input type="hidden" name="value" value="{{ 'listener' if host else 'host' }}">
+      <span class="badge {{ 'have' if host }}">{{ 'host' if host else 'listener' }}</span>
+      <button class="icon">{{ 'Make listener' if host else 'Make host' }}</button></form></td>
     <td>{% if u.status == 'pending' %}<span class="badge exp-mid">waiting for approval</span>{% elif u.status == 'unconfirmed' %}<span class="badge">email not confirmed</span>{% elif u.status == 'disabled' %}<span class="badge exp-soon">off</span>{% else %}<span class="badge have">active</span>{% endif %}</td>
     <td class="mut">{{ u.created }}</td>
     <td style="white-space:nowrap"><form method="post" action="/users" class="inline">
