@@ -50,6 +50,13 @@ def parse_listing(html):
         seen.add(pid)
         t = it.get("titles") or {}
         syn = it.get("synopses") or {}
+        # BBC sometimes puts a mix out before it airs: "release" is then the future broadcast date.
+        # List it by the day it became available, and note when it airs.
+        released = ((it.get("release") or {}).get("date") or "")[:10]
+        avail = ((it.get("availability") or {}).get("from") or "")[:10]
+        airs = ""
+        if avail and released > avail and released > time.strftime("%Y-%m-%d"):
+            released, airs = avail, released
         out.append(dict(
             pid=pid,
             show=(it.get("container") or {}).get("title") or t.get("primary") or "",
@@ -57,7 +64,8 @@ def parse_listing(html):
             title=t.get("secondary") or t.get("entity_title") or "",
             synopsis=syn.get("short") or "",
             image=(it.get("image_url") or "").replace("{recipe}", THUMB),
-            released=((it.get("release") or {}).get("date") or "")[:10],
+            released=released,
+            airs=airs,
             expires=(it.get("availability") or {}).get("to"),
             duration=(it.get("duration") or {}).get("value") or 0,
             url=f"https://www.bbc.co.uk/sounds/play/{pid}",

@@ -480,7 +480,7 @@ def api_latest():
     if not auth.is_admin():
         mine = {r["pid"]: r["status"] for r in requests_store.for_user(g.user)}
         eps = [dict(pid=e["pid"], show=e["show"], title=e["title"], synopsis=e["synopsis"], image=e["image"],
-                    released=e["released"], duration=e["duration"], days_left=e["days_left"],
+                    released=e["released"], airs=e.get("airs", ""), duration=e["duration"], days_left=e["days_left"],
                     job=e["job"]["id"] if e.get("job") and e["job"]["process"] == "done" else None,
                     requested=mine.get(e["pid"]))
                for e in eps]

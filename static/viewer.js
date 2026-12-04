@@ -22,7 +22,7 @@ function actions(job, status, pid) {
 }
 const row = (e, act) => `<div class="lt-row">
     <img class="thumb" loading="lazy" src="${esc(e.image)}" alt="" onerror="this.style.visibility='hidden'">
-    <div class="lt-main"><b>${esc(e.show || "Episode")}</b><div>${esc(e.title)}</div><div class="mut">${esc(e.released)}</div></div>
+    <div class="lt-main"><b>${esc(e.show || "Episode")}</b><div>${esc(e.title)}</div><div class="mut">${esc(e.released)}${e.airs ? ` · airs ${new Date(e.airs + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}</div></div>
     <div class="lt-side icons">${act}</div></div>`;
 
 function render() {

@@ -4,11 +4,12 @@
   <div class="card-head"><div><h2>Available Episodes</h2><div class="mut" id="lib-meta">{{ rows|length }} episode{{ '' if rows|length == 1 else 's' }}</div></div></div>
   <div class="row lt-tools">
     <input type="text" id="lib-q" placeholder="Search show or artist…" style="flex:1;min-width:180px">
+    <select id="lib-sort" style="width:auto"><option value="rel">Latest released</option><option value="dl">Latest downloaded</option></select>
     <label class="mut" style="white-space:nowrap" title="{{ 'Only episodes a user asked for' if is_admin else 'Only episodes you asked for' }}"><input type="checkbox" id="lib-req"> Requested</label>
   </div>
   <div class="lt-list auto" id="lib">
 {% for r in rows %}{% set j = r.j %}
-  <div class="lt-row lib-row" data-id="{{ j.id }}" data-q="{{ (r.show ~ ' ' ~ r.artist ~ ' ' ~ r.date)|lower }}"{% if r.requested %} data-req="1"{% endif %}>
+  <div class="lt-row lib-row" data-id="{{ j.id }}" data-q="{{ (r.show ~ ' ' ~ r.artist ~ ' ' ~ r.date)|lower }}" data-rel="{{ r.date }}" data-dl="{{ j.process.finished or j.audio.finished or j.created }}"{% if r.requested %} data-req="1"{% endif %}>
     <img class="thumb" loading="lazy" src="/job/{{ j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
     <a class="lt-main" href="{{ ('/job/' ~ j.id) if is_admin else ('/job/' ~ j.id ~ '/listen') }}"><b>{{ r.show }}</b><div>{{ r.artist }}</div><div class="mut">{{ r.date }}{% if r.requested %}<span class="req-inline"> · Requested</span>{% endif %}{% if r.date %} · {% endif %}{{ j|edition }}</div></a>
     <span class="lt-side icons">
@@ -31,7 +32,15 @@
     rows.forEach(r => { const show = (!t || r.dataset.q.includes(t)) && (!req.checked || !!r.dataset.req); r.hidden = !show; n += show ? 1 : 0; });
     meta.textContent = (n === total ? "" : `${n} of `) + `${total} episode${total === 1 ? "" : "s"}`;
     none.hidden = n > 0; none.textContent = total ? "Nothing matches." : "{{ 'None yet.' if is_admin else 'No episodes are ready yet.' }}"; };
-  q.oninput = f; req.onchange = f; f();
+  const sort = document.getElementById("lib-sort"), list = document.getElementById("lib");
+  const order = () => { const k = sort.value;
+    rows.sort((a, b) => k === "dl" ? (+b.dataset.dl || 0) - (+a.dataset.dl || 0)
+                                   : b.dataset.rel.localeCompare(a.dataset.rel) || (+b.dataset.dl || 0) - (+a.dataset.dl || 0));
+    rows.forEach(r => list.insertBefore(r, none));
+    try { localStorage.setItem("libSort", k); } catch (e) {} };
+  try { sort.value = localStorage.getItem("libSort") || "rel"; } catch (e) {}
+  if (!sort.value) sort.value = "rel";
+  q.oninput = f; req.onchange = f; sort.onchange = order; order(); f();
 })();</script>
 
 {% if is_admin %}
@@ -92,7 +101,7 @@
   <div class="row" style="margin-top:16px"><span class="spacer"></span>
     <button id="del-cancel">Cancel</button><button class="primary danger-fill" id="del-ok">Delete</button></div>
 </dialog>
-<script src="{{ url_for('static', filename='home.js') }}?v=11"></script>
+<script src="{{ url_for('static', filename='home.js') }}?v=12"></script>
 {% else %}
 <section class="card" id="ask">
   <div class="card-head"><div><h2>Request an Episode</h2><div class="mut" id="v-meta">Loading the latest episodes…</div></div></div>
@@ -103,6 +112,6 @@
     <button id="v-url-go">Request</button></div>
   <div id="v-msg"></div>
 </section>
-<script src="{{ url_for('static', filename='viewer.js') }}?v=4"></script>
+<script src="{{ url_for('static', filename='viewer.js') }}?v=5"></script>
 {% endif %}
 {% endblock %}

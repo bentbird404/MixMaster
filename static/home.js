@@ -27,6 +27,7 @@ async function loadLatest(refresh) {
   renderLatest();
 }
 
+const airs = e => e.airs ? ` · <span title="Out early: BBC lists it as airing on ${esc(e.airs)}">airs ${new Date(e.airs + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>` : "";
 function expiryBadge(d) {
   if (d == null) return "";
   const days = Math.floor(d);
@@ -53,7 +54,7 @@ function renderLatest() {
       ${canQueue(e) ? `<label class="pick" title="Select to queue"><input type="checkbox" data-sel="${esc(e.pid)}" ${selected.has(e.pid) ? "checked" : ""}></label>` : `<span class="pick"></span>`}
       <img class="thumb" loading="lazy" src="${esc(e.image)}" alt="">
       <div class="lt-main"><b>${esc(e.show)}</b><div>${esc(e.title)}</div><div class="mut">${esc(e.synopsis)}</div></div>
-      <div class="lt-side"><span class="mut">${esc(e.released)}${e.duration ? " · " + mins(e.duration) : ""}</span>${expiryBadge(e.days_left)}${haveBadge(e)}</div>
+      <div class="lt-side"><span class="mut">${esc(e.released)}${airs(e)}${e.duration ? " · " + mins(e.duration) : ""}</span>${expiryBadge(e.days_left)}${haveBadge(e)}</div>
     </div>`).join("") || `<p class="mut" style="padding:12px">${latest.episodes.length ? "Nothing matches." : "No episodes yet."}</p>`;
   $("#lt-count").textContent = eps.length !== latest.episodes.length ? `Showing ${eps.length} of ${latest.episodes.length}` : "";
   list.querySelectorAll("[data-sel]").forEach(cb => cb.onchange = () => { cb.checked ? selected.add(cb.dataset.sel) : selected.delete(cb.dataset.sel); updateQueueBtn(); });
