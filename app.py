@@ -48,7 +48,7 @@ def _view(job):
 # ---------- pages ----------
 
 def _lib_rows(lib):
-    """Library rows: show name, artist and date, and whether a user asked for it
+    """Library rows: album, artist and date as edited, and whether a user asked for it
     (for a standard user: whether they did)."""
     requests_store.reconcile()
     reqs = requests_store.all_() if auth.is_admin() else requests_store.for_user(g.user)
@@ -56,8 +56,9 @@ def _lib_rows(lib):
     rows = []
     for j in lib:
         m = j["mix"]
-        show = m.get("brand") or re.sub(r"\s*\(\d{4}-\d\d-\d\d\)$", "", m.get("album") or "")
-        rows.append(dict(j=j, show=show or m.get("album") or "Episode", artist=m.get("artist") or "",
+        # what the cue says (with any edits): album as the title, minus the "(date)" shown on its own line
+        show = re.sub(r"\s*\(\d{4}-\d\d-\d\d\)$", "", m.get("album") or "") or m.get("brand")
+        rows.append(dict(j=j, show=show or "Episode", artist=m.get("artist") or "",
                          date=m.get("date") or "", requested=j["source"].get("episode_pid") in asked))
     return rows
 
