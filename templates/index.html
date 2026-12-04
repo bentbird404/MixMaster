@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>New mix</h1>
+<p class="mut">Give it a BBC Sounds episode. You'll check the details before anything is downloaded.</p>
+{% if error %}<div class="warn">{{ error }}</div>{% endif %}
+<form class="card" method="post" action="/new" enctype="multipart/form-data">
+  <h3>BBC Sounds page</h3>
+  {% if allow_fetch %}
+  <label class="field"><span>Episode link</span>
+    <input type="text" name="url" placeholder="https://www.bbc.co.uk/sounds/play/m0034bt8"></label>
+  <p class="mut">or upload the saved page (in Safari: File → Save As, Format: Page Source)</p>
+  {% else %}<p class="mut">Upload the saved page (in Safari: File → Save As, Format: Page Source)</p>{% endif %}
+  <input type="file" name="html" accept=".html,.htm">
+  <h3>Audio (optional)</h3>
+  <p class="mut">Leave empty to download it from BBC on the next page{% if not allow_fetch %} (needs the UK VPN){% endif %}, or upload an mp3/m4a you already have.</p>
+  <input type="file" name="audio" accept="audio/*,.m4a,.mp3">
+  <p style="margin-top:18px"><button class="primary big">Go</button></p>
+</form>
+
+<div class="card"><h2>Recent mixes</h2>
+<div class="jobs">
+{% for j in jobs %}
+  <a href="/job/{{ j.id }}{{ '/process' if j.process.state not in ('idle',) else '' }}">
+    <span>{{ j.mix.artist }} <span class="mut">· {{ j.mix.album }}</span></span>
+    <span class="pill {{ 'done' if j.process.state == 'done' }}">{{ {'idle':'not started','waiting':'waiting','running':'processing','done':'done','failed':'failed','cancelled':'cancelled'}[j.process.state] }}</span>
+  </a>
+{% else %}<p class="mut">None yet.</p>{% endfor %}
+</div></div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}About · Mixmaster{% endblock %}
+{% block body %}
+<h1>About Mixmaster</h1>
+<p class="mut">Turns a BBC Sounds mix into a tagged album: the whole mix, a cue sheet, the artwork, and one file per track.</p>
+
+<section class="card"><h2>How it works</h2>
+<ol class="steps">
+  <li><b>Read the BBC page.</b> Every BBC Sounds episode page carries a hidden block of data with the show name, date, description, artwork and the tracklist with each track's start time in seconds. Mixmaster reads that, either from the link (fetched through the UK VPN) or from a page you saved and uploaded.</li>
+  <li><b>Check the details.</b> The mix information and tracks are shown as the tags they'll become. Fix anything BBC got wrong, swap the artwork, add or reorder tracks. Revert puts things back to what BBC said.</li>
+  <li><b>Get the audio.</b> BBC doesn't offer an mp3. Mixmaster asks BBC's media service for the stream (UK only, which is why it runs behind the VPN) and saves the 320k AAC audio untouched as an .m4a. You can also upload audio you already have.</li>
+  <li><b>Fine-tune times.</b> Once the audio is here, press ▶ on any track to hear where it starts. In edit mode, ⏱ sets a track's start to wherever the player is.</li>
+  <li><b>Go.</b> Raw saves the untouched mix with tags, artwork and a cue file. Split cuts it at each start time into separate files (mp3 320k or m4a, set in Settings), each tagged with track number, artist, title, album, album artist, year, genre, comments and artwork.</li>
+</ol></section>
+
+<section class="card"><h2>Where things go</h2>
+<p>Each mix gets a folder here: <code>{{ save_host }}/&lt;Album artist&gt; - &lt;Show&gt; (&lt;date&gt;)/</code> with <code>cover.jpg</code>, the raw mix and its <code>.cue</code>, and a <code>tracks/</code> folder. The processing page also offers a zip download.</p>
+<p class="mut">Change the folder in <a href="/settings">Settings</a>. Work in progress (uploads, downloaded audio, edits) lives in <code>{{ work_host }}/</code>, so it survives a restart.</p></section>
+
+<section class="card"><h2>Under the hood</h2>
+<ul>
+  <li>Runs as a Docker container that shares the network of a gluetun VPN container. All its traffic leaves through the VPN (a UK server, since BBC Sounds is UK only); if the VPN drops, it has no internet until it's back.</li>
+  <li>VPN settings saved in Settings go to <code>control/vpn.env</code> next to <code>compose.yaml</code>. A small systemd helper on the server notices the change and restarts both containers, so the app never needs access to Docker itself.</li>
+  <li>A VPN reconnect or server switch cuts traffic for up to about 30 seconds. Mixmaster retries with backoff, and a broken download restarts with a fresh link.</li>
+  <li>BBC's stream links expire after about 6 hours, so the audio is fetched when you ask for it, not when the page is read.</li>
+  <li>Built with Python (Flask), ffmpeg for audio, and mutagen for tags.</li>
+</ul></section>
+{% endblock %}

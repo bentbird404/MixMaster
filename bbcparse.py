@@ -1,0 +1,205 @@
+"""Parse a saved BBC Sounds /play/ page into mix metadata + a cue sheet."""
+import json, re
+from dataclasses import dataclass, field
+
+ART_RECIPE = "1200x1200"   # ichef only serves whitelisted sizes; 1400x1400 is 403, 1200x1200 works (checked 2026-12-03)
+
+
+@dataclass
+class Track:
+    start: int          # seconds from start of mix
+    performer: str
+    title: str
+
+
+@dataclass
+class Mix:
+    episode_pid: str
+    version_pid: str
+    brand: str          # e.g. "Essential Mix"
+    episode_title: str  # e.g. "The Guest Mix: Plump DJs"
+    artist: str         # album PERFORMER
+    date: str           # YYYY-MM-DD
+    duration: int
+    synopsis: str
+    image_url: str
+    comments: str = ""
+    tracks: list = field(default_factory=list)
+
+    @property
+    def page_url(self):
+        return f"https://www.bbc.co.uk/sounds/play/{self.episode_pid}"
+
+    @property
+    def media_selector_url(self):
+        # Returns the HLS/DASH stream list. UK IPs only.
+        return ("https://open.live.bbc.co.uk/mediaselector/6/select/version/2.0/"
+                f"mediaset/pc/vpid/{self.version_pid}/format/json")
+
+    @property
+    def album_title(self):
+        return f"({self.date}) {self.brand}"
+
+    @property
+    def mp3_name(self):
+        return f"01 {self.brand} ({self.date}).mp3"
+
+
+def _next_data(html):
+    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
+    if not m:
+        raise ValueError("No __NEXT_DATA__ block: is this a saved BBC Sounds /play/ page?")
+    return json.loads(m.group(1))
+
+
+def _modules(nd):
+    for q in nd["props"]["pageProps"]["dehydratedState"]["queries"]:
+        data = (q.get("state") or {}).get("data") or {}
+        for mod in data.get("data") or []:
+            yield mod
+
+
+def _artist_from(title):
+    # "The Guest Mix: Plump DJs" -> "Plump DJs"; "Maribou State" -> "Maribou State"
+    return title.rsplit(":", 1)[-1].strip() if title else ""
+
+
+def _track_title(t):
+    title = (t.get("secondary") or "").strip()
+    tert = (t.get("tertiary") or "").strip()
+    m = re.match(r"Remix Artist:\s*(.+)", tert)
+    if m and m.group(1).lower() not in title.lower():
+        title += f" ({m.group(1)} Remix)"
+    return title
+
+
+def parse(html, intro_label="Intro"):
+    nd = _next_data(html)
+    mods = {m.get("id"): m for m in _modules(nd)}
+    play = (mods.get("aod_play_area") or {}).get("data") or []
+    if not play:
+        raise ValueError("No player module found in the page")
+    ep = play[0]
+    titles = ep.get("titles") or {}
+    brand = (ep.get("container") or {}).get("title") or titles.get("primary") or ""
+    secondary = titles.get("secondary") or ""
+    date = ((ep.get("release") or {}).get("date") or "")[:10]
+    img = (ep.get("image_url") or "").replace("{recipe}", ART_RECIPE)
+    mix = Mix(
+        episode_pid=ep.get("urn", "").rsplit(":", 1)[-1],
+        version_pid=ep.get("id", ""),
+        brand=brand,
+        episode_title=secondary,
+        artist=_artist_from(secondary) or brand,
+        date=date,
+        duration=(ep.get("duration") or {}).get("value") or 0,
+        synopsis=(ep.get("synopses") or {}).get("short") or "",
+        comments=((ep.get("synopses") or {}).get("medium") or (ep.get("synopses") or {}).get("short") or "").strip(),
+        image_url=img,
+    )
+    segs = [s for s in (mods.get("aod_tracks") or {}).get("data") or []
+            if s.get("segment_type") == "music" and s.get("offset")]
+    segs.sort(key=lambda s: s["offset"]["start"])
+    if segs and segs[0]["offset"]["start"] > 0 and intro_label:
+        mix.tracks.append(Track(0, brand, intro_label))
+    for s in segs:
+        t = s.get("titles") or {}
+        mix.tracks.append(Track(int(s["offset"]["start"]), (t.get("primary") or "").strip(), _track_title(t)))
+    return mix
+
+
+def _q(s):
+    return '"' + s.replace('"', "'") + '"'
+
+
+def cue_time(sec):
+    return f"{sec // 60:02d}:{sec % 60:02d}:00"   # minutes run past 60 (common cue-sheet convention for long mixes)
+
+
+def to_cue(mix):
+    out = [f"PERFORMER {_q(mix.artist)}", f"TITLE {_q(mix.album_title)}",
+           f"FILE {_q(mix.mp3_name)} MP3"]
+    for i, t in enumerate(mix.tracks, 1):
+        out += [f"  TRACK {i:02d} AUDIO", f"    PERFORMER {_q(t.performer)}",
+                f"    TITLE {_q(t.title)}", f"    INDEX 01 {cue_time(t.start)}"]
+    return "\n".join(out) + "\n"
+
+
+def from_cue(mix, cue_text):
+    """Apply an edited cue sheet back onto a Mix (album fields + tracks)."""
+    tracks, cur = [], None
+    for line in cue_text.splitlines():
+        line = line.strip()
+        m = re.match(r'(PERFORMER|TITLE)\s+"?(.*?)"?$', line)
+        if m:
+            key, val = m.groups()
+            if cur is None:
+                if key == "PERFORMER":
+                    mix.artist = val
+                else:
+                    mt = re.match(r"\((\d{4}-\d{2}-\d{2})\)\s*(.*)", val)
+                    if mt:
+                        mix.date, mix.brand = mt.groups()
+            else:
+                cur["performer" if key == "PERFORMER" else "title"] = val
+        elif line.startswith("TRACK"):
+            cur = {"performer": "", "title": ""}
+            tracks.append(cur)
+        elif line.startswith("INDEX 01") and cur is not None:
+            mm, ss, _ff = line.split()[2].split(":")
+            cur["start"] = int(mm) * 60 + int(ss)
+    mix.tracks = [Track(t["start"], t["performer"], t["title"]) for t in tracks if "start" in t]
+    return mix
+
+
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+
+
+def http_get(url, timeout=30, tries=6, log=print):
+    """GET with retry + exponential backoff (2,4,8,16,32s): the VPN can drop for ~30s
+    while the watchdog switches servers. 4xx other than 403/429 fails at once."""
+    import time, urllib.request, urllib.error
+    delay = 2
+    for attempt in range(1, tries + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            return urllib.request.urlopen(req, timeout=timeout).read()
+        except urllib.error.HTTPError as e:
+            if e.code < 500 and e.code not in (403, 429) or attempt == tries:
+                raise
+            err = e
+        except Exception as e:  # URLError, timeouts, resets
+            if attempt == tries:
+                raise
+            err = e
+        log(f"Network error ({err}); retry {attempt}/{tries - 1} in {delay}s")
+        time.sleep(delay)
+        delay *= 2
+
+
+def fetch_page(pid_or_url, log=print):
+    """Direct mode: needs the server's traffic to exit in the UK."""
+    m = re.search(r"([a-z0-9]{8})/?(?:[?#].*)?$", pid_or_url.strip())
+    if not m:
+        raise ValueError("That doesn't look like a BBC Sounds episode link")
+    return http_get(f"https://www.bbc.co.uk/sounds/play/{m.group(1)}", log=log).decode("utf-8")
+
+
+def stream_url(version_pid, log=print):
+    """Ask BBC media selector for the HLS stream (UK only). Returns the best https HLS href.
+    The signed link is valid ~6h, so call this right before downloading."""
+    url = ("https://open.live.bbc.co.uk/mediaselector/6/select/version/2.0/"
+           f"mediaset/pc/vpid/{version_pid}/format/json")
+    j = json.loads(http_get(url, log=log))
+    if "media" not in j:
+        raise RuntimeError(f"Media selector refused: {j.get('result', j)} (is traffic routed via the UK?)")
+    best = max(j["media"], key=lambda m: int(m.get("bitrate") or 0))
+    conns = [c for c in best["connection"] if c["protocol"] == "https" and c["transferFormat"] == "hls"]
+    conns.sort(key=lambda c: int(c.get("priority") or 99))
+    return conns[0]["href"]
+
+
+if __name__ == "__main__":
+    import sys
+    m = parse(open(sys.argv[1], encoding="utf-8").read())
+    print(to_cue(m))

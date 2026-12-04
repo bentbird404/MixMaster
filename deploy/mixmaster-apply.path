@@ -1,0 +1,8 @@
+[Unit]
+Description=Mixmaster: watch for settings that need a container restart
+
+[Path]
+PathExists=__DEPLOY_DIR__/control/restart
+
+[Install]
+WantedBy=multi-user.target

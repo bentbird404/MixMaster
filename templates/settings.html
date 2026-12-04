@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}Settings · Mixmaster{% endblock %}
+{% block body %}
+<h1>Settings</h1>
+
+<form class="card" method="post">
+  <div class="card-head"><h2>Processing</h2>{% if saved %}<span class="ok">✓ Saved</span>{% endif %}</div>
+  {% if error %}<div class="warn">{{ error }}</div>{% endif %}
+  <label class="field"><span>Save folder</span>
+    <div class="row" style="flex-wrap:nowrap"><code style="white-space:nowrap">{{ host_dir }}/</code>
+      <input type="text" name="save_dir" value="{{ s.save_dir }}" placeholder="(leave empty to save straight into this folder)"></div></label>
+  <p class="mut" style="margin-top:-4px">New mixes are saved in a subfolder you choose here. The base folder is <code>MIXES_DIR</code> in the server's <code>.env</code>.</p>
+  <label class="field"><span>Split tracks as</span>
+    <select name="split_format">
+      <option value="mp3" {{ 'selected' if s.split_format == 'mp3' }}>mp3, 320k (re-encoded from the AAC stream; plays everywhere)</option>
+      <option value="m4a" {{ 'selected' if s.split_format == 'm4a' }}>m4a (no re-encode; original quality)</option>
+    </select></label>
+  <label class="field"><span>Default output</span>
+    <select name="default_mode">
+      <option value="split" {{ 'selected' if s.default_mode == 'split' }}>Split</option>
+      <option value="raw" {{ 'selected' if s.default_mode == 'raw' }}>Raw</option>
+      <option value="both" {{ 'selected' if s.default_mode == 'both' }}>Both</option>
+    </select></label>
+  <label class="field"><span>Default genre for new mixes</span>
+    <input type="text" name="default_genre" value="{{ s.default_genre }}"></label>
+  <button class="primary">Save</button>
+</form>
+
+<section class="card">
+  <div class="card-head"><h2>VPN</h2><button id="vpn-switch">Switch server</button></div>
+  <div id="vpn-status" class="mut">Checking…</div>
+  <div id="vpn-notes"></div>
+</section>
+
+<section class="card" id="vpn-edit">
+  <h2>Change VPN provider or key</h2>
+  <p class="mut">Saving writes these to <code>control/vpn.env</code> in {{ deploy_dir }} and restarts the app and VPN (about 30–60 seconds). Anyone who can open this page can change them, so keep the app on your home network.</p>
+  <label class="field"><span>Provider</span><select id="prov"></select></label>
+  <div id="prov-how"></div>
+  <div id="prov-fields"></div>
+  <label class="field"><span>Server country</span><input type="text" id="country" value="United Kingdom"></label>
+  <p class="mut" style="margin-top:-4px">BBC Sounds needs a UK exit. Several countries can be separated with commas.</p>
+  <div id="save-msg"></div>
+  <div class="row"><span class="mut">Provider details change; if it doesn't connect, check the <a id="prov-wiki" target="_blank" rel="noopener">gluetun page for this provider</a>.</span>
+    <span class="spacer"></span><button class="primary" id="vpn-save">Save and restart</button></div>
+</section>
+
+<script>
+const PROVIDERS = {
+  nordvpn: { name: "NordVPN", type: "wireguard", vars: [["WIREGUARD_PRIVATE_KEY", "Private key (NordLynx)", true]],
+    how: `<ol><li>Sign in at <a href="https://my.nordaccount.com" target="_blank" rel="noopener">my.nordaccount.com</a> → NordVPN → <b>Set up NordVPN manually</b>, and generate an <b>access token</b>.</li>
+      <li>On any computer run <code>curl -s -u token:YOUR_TOKEN https://api.nordvpn.com/v1/users/services/credentials</code> and copy <code>nordlynx_private_key</code>.</li></ol>` },
+  mullvad: { name: "Mullvad", type: "wireguard", vars: [["WIREGUARD_PRIVATE_KEY", "PrivateKey", true], ["WIREGUARD_ADDRESSES", "Address (e.g. 10.64.x.x/32)"]],
+    how: `<ol><li>Sign in at <a href="https://mullvad.net/account" target="_blank" rel="noopener">mullvad.net/account</a> → <b>WireGuard configuration</b> → generate a key, then download a config file for any server.</li>
+      <li>Copy <code>PrivateKey</code> and the IPv4 part of <code>Address</code> from that file.</li></ol>` },
+  protonvpn: { name: "Proton VPN", type: "wireguard", vars: [["WIREGUARD_PRIVATE_KEY", "PrivateKey", true]],
+    how: `<ol><li>Sign in at <a href="https://account.protonvpn.com" target="_blank" rel="noopener">account.protonvpn.com</a> → <b>Downloads</b> → <b>WireGuard configuration</b>.</li>
+      <li>Pick Router/GNU-Linux, any UK server, create it and copy <code>PrivateKey</code>.</li></ol>` },
+  surfshark: { name: "Surfshark", type: "wireguard", vars: [["WIREGUARD_PRIVATE_KEY", "Private key", true], ["WIREGUARD_ADDRESSES", "Address (usually 10.14.0.2/16)"]],
+    how: `<ol><li>Sign in → <b>VPN</b> → <b>Manual setup</b> → <b>Router</b> → <b>WireGuard</b>.</li>
+      <li>Choose “I don't have a key pair”, generate one and copy the private key. The address is usually <code>10.14.0.2/16</code>.</li></ol>` },
+  windscribe: { name: "Windscribe", type: "wireguard", vars: [["WIREGUARD_PRIVATE_KEY", "PrivateKey", true], ["WIREGUARD_ADDRESSES", "Address"], ["WIREGUARD_PRESHARED_KEY", "PresharedKey", true]],
+    how: `<ol><li>Sign in → <b>Config Generators</b> → <b>WireGuard</b> (Pro plan), pick a UK location and download.</li>
+      <li>Copy <code>PrivateKey</code>, <code>Address</code> and <code>PresharedKey</code> from the file.</li></ol>` },
+  ivpn: { name: "IVPN", type: "wireguard", vars: [["WIREGUARD_PRIVATE_KEY", "Private key", true], ["WIREGUARD_ADDRESSES", "IP address (e.g. 172.x.x.x/32)"]],
+    how: `<ol><li>Sign in → <b>WireGuard</b> → <b>Generate key</b>.</li><li>Copy the private key and the IP address shown for it.</li></ol>` },
+  expressvpn: { name: "ExpressVPN", type: "openvpn", vars: [["OPENVPN_USER", "Username"], ["OPENVPN_PASSWORD", "Password", true]],
+    how: `<ol><li>Sign in at expressvpn.com → <b>Set up on more devices</b> → <b>Manual configuration</b> → <b>OpenVPN</b>.</li>
+      <li>Copy the username and password shown there (not your account login).</li></ol>` },
+  "private internet access": { name: "Private Internet Access", type: "openvpn", vars: [["OPENVPN_USER", "Username (p1234567)"], ["OPENVPN_PASSWORD", "Password", true]],
+    how: `<ol><li>Use your PIA account login: the p-number username and its password.</li></ol>` },
+};
+const WIKI = p => `https://github.com/qdm12/gluetun-wiki/blob/main/setup/providers/${p.replace(/ /g, "-")}.md`;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
+let current = {};   // vpn.env summary (secrets masked)
+
+$("prov").innerHTML = Object.entries(PROVIDERS).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join("");
+
+function renderProv() {
+  const k = $("prov").value, p = PROVIDERS[k], same = current.VPN_SERVICE_PROVIDER === k;
+  $("prov-how").innerHTML = p.how;
+  $("prov-wiki").href = WIKI(k);
+  $("prov-fields").innerHTML = p.vars.map(([v, l, secret]) => {
+    const have = same && current[v];
+    const ph = secret ? (have ? `saved (${current[v]}); leave blank to keep` : "paste here") : "";
+    const val = !secret && same ? esc(current[v] || "") : "";
+    return `<label class="field"><span>${l}</span><input type="${secret ? "password" : "text"}" autocomplete="off" spellcheck="false" data-v="${v}" placeholder="${esc(ph)}" value="${val}"></label>`;
+  }).join("");
+}
+$("prov").onchange = renderProv;
+
+async function vpn() {
+  const box = $("vpn-status");
+  let r;
+  try { r = await (await fetch("/api/vpn")).json(); } catch (e) { box.innerHTML = `<span class="err">Can't reach the app (it may be restarting)</span>`; return null; }
+  current = r.settings || {};
+  if (!$("prov").dataset.init) { $("prov").dataset.init = 1; if (PROVIDERS[current.VPN_SERVICE_PROVIDER]) $("prov").value = current.VPN_SERVICE_PROVIDER;
+    if (current.SERVER_COUNTRIES) $("country").value = current.SERVER_COUNTRIES; renderProv(); }
+  box.className = "";
+  const prov = PROVIDERS[current.VPN_SERVICE_PROVIDER]?.name || current.VPN_SERVICE_PROVIDER || "—";
+  box.innerHTML = `<dl class="id3"><dt>Status</dt><dd class="${r.status === "running" ? "ok" : "err"}">${esc(r.status || (r.error ? "can't read" : "unknown"))}</dd>
+     <dt>Exit IP</dt><dd>${esc(r.ip || "—")}</dd><dt>Location</dt><dd>${esc([r.city, r.country].filter(Boolean).join(", ") || "—")}</dd>
+     <dt>Provider</dt><dd>${esc(prov)}</dd><dt>Countries</dt><dd>${esc(current.SERVER_COUNTRIES || "—")}</dd></dl>`;
+  const notes = [];
+  if (r.error && !r.status) notes.push(`<span class="err">${esc(r.error)}</span>`);
+  if (!r.control) notes.push("The app can't write its <code>control</code> folder, so VPN changes can't be saved here. Check the <code>./control</code> volume in compose.yaml.");
+  else if (!r.helper) notes.push("The restart helper isn't installed, so saved VPN changes won't apply until you run <code>sh src/deploy/install.sh</code> on the server.");
+  if (r.apply_log && !/exit=0\s*$/.test(r.apply_log)) notes.push(`Last restart reported a problem:<pre class="log">${esc(r.apply_log)}</pre>`);
+  $("vpn-notes").innerHTML = notes.map(n => `<div class="warn">${n}</div>`).join("");
+  return r;
+}
+
+$("vpn-switch").onclick = async e => {
+  const b = e.target; b.disabled = true; b.textContent = "Switching…";
+  $("vpn-status").innerHTML = "Reconnecting, about 10–30 seconds…";
+  try { await fetch("/api/vpn/reconnect", { method: "POST" }); } catch (_) {}
+  setTimeout(async () => { await vpn(); b.disabled = false; b.textContent = "Switch server"; }, 12000);
+};
+
+$("vpn-save").onclick = async () => {
+  const k = $("prov").value, p = PROVIDERS[k], vars = {};
+  document.querySelectorAll("#prov-fields [data-v]").forEach(i => vars[i.dataset.v] = i.value);
+  const body = { provider: k, type: p.type, vars, country: $("country").value.trim() };
+  const msg = $("save-msg"), btn = $("vpn-save");
+  const send = async force => { const r = await fetch("/api/vpn/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, force }) });
+    return [r.ok, await r.json()]; };
+  btn.disabled = true;
+  let [ok, res] = await send(false);
+  if (!ok && res.busy && confirm(res.error + "\n\nSave and restart anyway?")) [ok, res] = await send(true);
+  if (!ok) { msg.innerHTML = `<div class="warn">${esc(res.error || "Not saved")}</div>`; btn.disabled = false; return; }
+  document.querySelectorAll("#prov-fields input[type=password]").forEach(i => i.value = "");
+  if (!res.helper) { msg.innerHTML = `<div class="warn">Saved, but the restart helper isn't installed. Run <code>sh src/deploy/install.sh</code> on the server, or <code>docker compose up -d --force-recreate</code>.</div>`; btn.disabled = false; return; }
+  // wait for the restart: the app goes away, comes back, VPN reconnects
+  const t0 = Date.now();
+  const show = s => msg.innerHTML = `<div class="warn">${s}</div>`;
+  show("Saved. Restarting the VPN and the app…");
+  let seenDown = false;
+  const timer = setInterval(async () => {
+    const secs = Math.round((Date.now() - t0) / 1000);
+    let r = null; try { r = await (await fetch("/api/vpn", { cache: "no-store" })).json(); } catch (e) { seenDown = true; }
+    if (!r) { show(`Restarting… ${secs}s (the app is briefly offline)`); return; }
+    if (r.pending && secs > 90) { clearInterval(timer); btn.disabled = false;
+      show("Nothing restarted after 90 seconds. Is the helper running? Check <code>systemctl status mixmaster-apply.path</code> on the server."); return; }
+    if ((seenDown || !r.pending) && r.status === "running" && r.ip) { clearInterval(timer); btn.disabled = false;
+      msg.innerHTML = `<p class="ok">✓ Connected via ${esc(r.ip)} (${esc([r.city, r.country].filter(Boolean).join(", "))})</p>`; vpn(); return; }
+    if (secs > 240) { clearInterval(timer); btn.disabled = false; show("The VPN hasn't come back after 4 minutes. Check the key, and <code>docker logs mixmaster-gluetun</code> on the server."); vpn(); return; }
+    show(`Restarting… ${secs}s · VPN ${esc(r.status || "starting")}`);
+  }, 3000);
+};
+
+vpn();
+</script>
+{% endblock %}

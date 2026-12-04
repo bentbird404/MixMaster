@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ job.mix.artist }} · Mixmaster{% endblock %}
+{% block body %}
+<div class="row"><div>
+<h1 id="hdr-artist">{{ job.mix.artist }}</h1>
+<div class="mut"><span id="hdr-album">{{ job.mix.album }}</span> · <a href="{{ job.source.page_url }}" target="_blank" rel="noopener">BBC page</a></div>
+</div></div>
+
+<!-- 1. Mix information -->
+<section class="card" id="mix">
+  <div class="card-head"><h2>Mix information</h2>
+    <div class="row" id="mix-btns"></div></div>
+  <div id="mix-warn"></div>
+  <div class="grid">
+    <div><img class="art" id="art" alt="Album art"><div id="art-edit"></div></div>
+    <div id="mix-body"></div>
+  </div>
+</section>
+
+<!-- 2. Tracks -->
+<section class="card" id="tracks">
+  <div class="card-head"><h2>Tracks <span class="mut" id="trk-count"></span></h2>
+    <div class="row" id="trk-btns"></div></div>
+  <div id="player-wrap"></div>
+  <div id="trk-warn"></div>
+  <div class="tablewrap"><table id="trk-table"></table></div>
+</section>
+
+<!-- 3. Processing settings -->
+<section class="card" id="proc">
+  <div class="card-head"><h2>Processing</h2>
+    <button id="cue-btn" type="button">View cue file</button></div>
+  <h3>Output</h3>
+  <div class="radio" id="mode">
+    <label><input type="radio" name="mode" value="split"> Split
+      <small>One tagged file per track, with art</small></label>
+    <label><input type="radio" name="mode" value="raw"> Raw
+      <small>The untouched mix file + art + cue file</small></label>
+    <label><input type="radio" name="mode" value="both"> Both
+      <small>Raw mix and split tracks</small></label>
+  </div>
+  <p class="mut">Split tracks are saved as {{ 'mp3 (320k)' if settings.split_format == 'mp3' else 'm4a (no re-encode)' }}. Change this in <a href="/settings">Settings</a>.</p>
+  <h3>Audio</h3>
+  <div id="audio-box"></div>
+  <div class="row" style="margin-top:18px"><span class="spacer"></span>
+    <span class="mut" id="go-note"></span>
+    <button class="primary big" id="go">Go</button></div>
+</section>
+
+<dialog id="cue-dlg"><div class="card-head"><h2>Cue file</h2>
+  <div class="row"><a class="btn" id="cue-dl">Download</a><button onclick="this.closest('dialog').close()">Close</button></div></div>
+  <pre class="cue" id="cue-text"></pre></dialog>
+
+<script>const JOB_ID = {{ job.id|tojson }};</script>
+<script src="{{ url_for('static', filename='job.js') }}?v=2"></script>
+{% endblock %}

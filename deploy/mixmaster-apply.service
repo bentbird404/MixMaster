@@ -1,0 +1,9 @@
+[Unit]
+Description=Mixmaster: apply VPN settings saved in the web UI (recreate containers)
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__DEPLOY_DIR__
+# Remove the request first so the path unit doesn't loop; log the result for the UI.
+ExecStart=/bin/sh -c 'rm -f control/restart; { date -Is; docker compose up -d --force-recreate 2>&1; echo "exit=$?"; } > control/apply.log 2>&1'

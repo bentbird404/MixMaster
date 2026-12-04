@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Processing · Mixmaster{% endblock %}
+{% block body %}
+<h1>{{ job.mix.artist }}</h1>
+<div class="mut">{{ job.mix.album }} · <a href="/job/{{ job.id }}">details</a></div>
+
+<section class="card" id="status">
+  <div class="status-grid">
+    <div><div class="mut" id="clock-label">Elapsed</div><div class="clock" id="clock">0:00</div></div>
+    <div style="flex:1;min-width:220px"><div id="step">Starting…</div>
+      <div class="bar"><div id="bar"></div></div><div class="mut" id="sub"></div></div>
+    <div id="actions"></div>
+  </div>
+</section>
+
+<section class="card" id="result" hidden>
+  <h2 id="result-title">Done</h2>
+  <p class="mut">Saved in <code id="outdir"></code></p>
+  <ul id="outputs"></ul>
+  <div class="row"><a class="btn" id="zip">Download zip</a><a class="btn" href="/job/{{ job.id }}">Back to details</a>
+    <span class="spacer"></span><a class="btn primary" href="/">Do another mix</a></div>
+</section>
+
+<section class="card"><h3 style="margin-top:0">Log</h3><pre class="log" id="log"></pre></section>
+<script>const JOB_ID = {{ job.id|tojson }};</script>
+<script src="{{ url_for('static', filename='process.js') }}?v=2"></script>
+{% endblock %}
