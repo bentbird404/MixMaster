@@ -401,6 +401,13 @@ def _process(job):
 
 # ---------- library: one entry per episode ----------
 
+def modified(job):
+    """True if the mix info, tracks or art were changed from what BBC gave."""
+    o = job.get("orig") or {}
+    return bool(job["art"].get("custom") or job["mix"] != o.get("mix", job["mix"])
+                or job["tracks"] != o.get("tracks", job["tracks"]))
+
+
 def find_by_pid(pid):
     hits = [j for j in JOBS.values() if j["source"].get("episode_pid") == pid]
     return max(hits, key=lambda j: j["created"]) if hits else None
@@ -461,7 +468,7 @@ def queue_add(items, process, by=""):
         queued = {q["pid"] for q in QUEUE}
         for it in items:
             pid = it.get("pid") or ""
-            if not re.fullmatch(r"[a-z0-9]{8}", pid) or pid in queued:
+            if not bbcparse.PID_RE.fullmatch(pid) or pid in queued:
                 continue
             QUEUE.append(dict(pid=pid, url=f"https://www.bbc.co.uk/sounds/play/{pid}",
                               title=str(it.get("title", ""))[:200], process=bool(process),

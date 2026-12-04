@@ -53,7 +53,7 @@
 {% for j in jobs %}
   <div class="lib-row" data-id="{{ j.id }}">
     <img class="thumb" src="/job/{{ j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
-    <a class="lib-main" href="{{ ('/job/' ~ j.id) if is_admin else ('/job/' ~ j.id ~ '/listen') }}"><b>{{ j.mix.artist }}</b><br><span class="mut">{{ j.mix.album }}</span></a>
+    <a class="lib-main" href="{{ ('/job/' ~ j.id) if is_admin else ('/job/' ~ j.id ~ '/listen') }}"><b>{{ j.mix.artist }}</b><br><span class="mut">{{ j.mix.album if is_admin else j|edition }}</span></a>
     {% if is_admin %}<span class="pill {{ 'done' if j.process.state == 'done' }}">{% if j.process.state == 'done' %}split / saved{% elif j.process.state in ('waiting','running') %}processing{% elif j.audio.state == 'downloading' %}downloading{% elif j.audio.state == 'ready' %}audio ready{% else %}not downloaded{% endif %}</span>{% endif %}
     <span class="icons">
       {% if j.audio.state == 'ready' %}<a class="ibtn" href="/job/{{ j.id }}/listen" title="Listen and edit">{% include "icon_play.svg" %}</a>{% else %}<span class="ibtn off" title="Download the audio to listen">{% include "icon_play.svg" %}</span>{% endif %}
@@ -88,6 +88,6 @@
     <button id="v-url-go">Request</button></div>
   <div id="v-msg"></div>
 </section>
-<script src="{{ url_for('static', filename='viewer.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='viewer.js') }}?v=3"></script>
 {% endif %}
 {% endblock %}

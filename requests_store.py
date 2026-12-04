@@ -3,13 +3,12 @@
 The admin is emailed when a request comes in; requesters are emailed when the
 mix is ready or the request is declined.
 """
-import json, os, re, secrets, threading, time
+import json, os, secrets, threading, time
 
 import jobs, mailer, settings
 
 PATH = os.path.join(settings.DATA, ".mixmaster", "requests.json")
 _lock = threading.Lock()
-PID = re.compile(r"(?:^|/)([a-z][a-z0-9]{7})(?:[/?#]|$)")
 
 
 def _load():
@@ -27,8 +26,22 @@ def _save(r):
 
 
 def pid_from(text):
-    m = PID.search((text or "").strip())
-    return m.group(1) if m else None
+    import bbcparse
+    return bbcparse.episode_pid(text)
+
+
+_recent = {}    # user -> request timestamps (limits how much one account can ask for)
+LIMITS = dict(per_hour=10, per_day=30)
+
+
+def allowed(user):
+    now = time.time()
+    ts = _recent[user] = [t for t in _recent.get(user, []) if now - t < 86400]
+    return sum(now - t < 3600 for t in ts) < LIMITS["per_hour"] and len(ts) < LIMITS["per_day"]
+
+
+def note_request(user):
+    _recent.setdefault(user, []).append(time.time())
 
 
 def all_():

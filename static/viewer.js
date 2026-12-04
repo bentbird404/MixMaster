@@ -18,7 +18,7 @@ function actions(job, status, pid) {
   if (job) return `<a class="ibtn" href="/job/${esc(job)}/listen" title="Listen">${ICON.play}</a><a class="ibtn" href="/job/${esc(job)}/zip" title="Download zip">${ICON.download}</a>`;
   if (status === "declined") return `<span class="ibtn declined" title="Declined">${ICON.declined}</span>`;
   if (status) return `<span class="ibtn requested" title="Requested">${ICON.request}</span>`;
-  return `<button class="ibtn" data-req="${esc(pid)}" title="Request this episode">${ICON.request}</button>`;
+  return `<button class="ibtn request" data-req="${esc(pid)}" title="Request this episode">${ICON.request}</button>`;
 }
 const row = (e, act) => `<div class="lt-row">
     <img class="thumb" loading="lazy" src="${esc(e.image)}" alt="" onerror="this.style.visibility='hidden'">

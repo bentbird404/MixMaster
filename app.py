@@ -1,5 +1,5 @@
 """Mixmaster web app: BBC Sounds mix -> tagged raw file and/or split tracks."""
-import io, logging, os, re, sys, zipfile
+import io, logging, os, sys, zipfile
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
@@ -10,6 +10,7 @@ import auth, auto, bbcparse, catalog, jobs, mailer, requests_store, settings
 ALLOW_FETCH = os.environ.get("MIXMASTER_ALLOW_FETCH", "1") == "1"
 app = Flask(__name__)
 app.jinja_env.filters["hostpath"] = settings.host_path
+app.jinja_env.filters["edition"] = lambda j: "Modified" if jobs.modified(j) else "Stream"
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB uploads
 jobs.load_all()
 jobs.start_queue()
@@ -33,7 +34,8 @@ def _job(jid):
 def _view(job):
     """Job JSON for the browser, plus computed fields."""
     if not auth.is_admin():   # viewers get what the listen page needs
-        return dict(id=job["id"], mix=job["mix"], tracks=job["tracks"], duration=jobs.duration(job))
+        return dict(id=job["id"], mix=job["mix"], tracks=job["tracks"], duration=jobs.duration(job),
+                    edition="Modified" if jobs.modified(job) else "Stream")
     d = dict(job)
     d["duration"] = jobs.duration(job)
     d["cue"] = jobs.cue_text(job)
@@ -183,22 +185,29 @@ def api_requests():
 @app.post("/api/requests")
 def api_request_add():
     b = request.get_json(force=True)
-    pid = b.get("pid") or requests_store.pid_from(b.get("url"))
-    if pid and not re.fullmatch(r"[a-z][a-z0-9]{7}", pid):
-        pid = None
-    if not auth.is_admin() and len([r for r in requests_store.for_user(g.user) if r["status"] == "pending"]) >= 10:
-        return jsonify(error="You have 10 requests waiting already"), 429
-    info = dict(title=b.get("title", ""), show=b.get("show", ""), image="", released="")
-    e = next((e for e in (catalog.load_cache() or {}).get("episodes", []) if e["pid"] == pid), None) if pid else None
+    pid = bbcparse.episode_pid(b.get("pid") or b.get("url"))
+    if not pid:
+        return jsonify(error="Use a BBC Sounds episode link like https://www.bbc.co.uk/sounds/play/m0034bt8"), 400
+    if not auth.is_admin():
+        if len([r for r in requests_store.for_user(g.user) if r["status"] == "pending"]) >= 10:
+            return jsonify(error="You have 10 requests waiting already"), 429
+        if not requests_store.allowed(g.user):
+            return jsonify(error="That's a lot of requests. Try again later."), 429
+    requests_store.note_request(g.user or "admin")
+    info = dict(title="", show="", image="", released="")   # never trust names sent by the browser
+    e = next((e for e in (catalog.load_cache() or {}).get("episodes", []) if e["pid"] == pid), None)
     if e:
         info.update(title=e["title"], show=e["show"], image=e["image"], released=e["released"])
-    elif pid:   # a pasted link that isn't in the latest list: read its page
+    elif not jobs.find_by_pid(pid) and not any(r["pid"] == pid for r in requests_store.all_()):
+        # a link that isn't in the latest list: read its BBC page once (one try, no retries)
         try:
-            m = bbcparse.parse(bbcparse.fetch_page(pid))
-            info.update(title=m.episode_title, show=m.brand, image=m.image_url.replace(bbcparse.ART_RECIPE, catalog.THUMB),
-                        released=m.date)
+            m = bbcparse.parse(bbcparse.http_get(f"https://www.bbc.co.uk/sounds/play/{pid}", tries=1).decode("utf-8", "replace"))
+            if m.episode_pid != pid:
+                raise ValueError("not an episode page")
+            info.update(title=m.episode_title, show=m.brand, released=m.date,
+                        image=m.image_url.replace(bbcparse.ART_RECIPE, catalog.THUMB))
         except Exception:
-            pass
+            return jsonify(error="Couldn't find that episode on BBC Sounds"), 400
     try:
         r, msg = requests_store.add(g.user or "admin", pid, **info)
     except ValueError as e:

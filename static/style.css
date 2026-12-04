@@ -126,7 +126,10 @@ details.inline summary::-webkit-details-marker{display:none}
 .req-row b,.req-row span{overflow-wrap:anywhere}
 .lt-side.icons{flex-direction:row;align-items:center;gap:6px}
 .lt-list.auto{height:auto;max-height:340px}
-.ibtn.requested{background:var(--acc);border-color:var(--acc);color:#fff;cursor:default}
+.ibtn.request{background:var(--acc);border-color:var(--acc);color:#fff}
+.ibtn.request:hover{background:var(--fg);border-color:var(--fg);color:var(--card)}
+.ibtn.requested{background:var(--mut);border-color:var(--mut);color:#fff;cursor:default;opacity:.75}
+.ibtn.requested:hover{color:#fff;border-color:var(--mut)}
 .ibtn.declined{border-color:var(--err);color:var(--err);cursor:default}
 .ibtn.declined:hover{color:var(--err);border-color:var(--err)}
 /* listen page on phones: art beside the track, compact table without the start column */
@@ -142,4 +145,17 @@ details.inline summary::-webkit-details-marker{display:none}
   .ltable{font-size:14px}
   .ltable th,.ltable td{padding:6px 4px}
   .ltable tr:not(.editing) th:nth-child(4),.ltable tr:not(.editing) td:nth-child(4){display:none}
+}
+/* phones: the player stays put under the header while the track list scrolls */
+@media (max-width:600px){
+  .np{position:sticky;top:var(--hdr,57px);z-index:4;box-shadow:0 6px 12px -8px rgba(0,0,0,.25)}
+  .np .np-bar+.row{margin-bottom:2px}
+  .np audio{margin-top:6px;height:40px}
+}
+.ltable tr{scroll-margin-top:calc(var(--hdr,57px) + var(--np,0px) + 8px)}
+@media (max-width:600px){
+  .np-ctl{flex-wrap:nowrap;gap:6px}
+  .np-ctl .lbl,.np-ctl .spacer{display:none}
+  .np-ctl button,.np-ctl .ibtn{flex:1;min-width:0;padding:6px 0;height:36px;width:auto}
+  .np-ctl #add-here{flex:2}
 }

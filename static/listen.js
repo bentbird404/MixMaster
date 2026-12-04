@@ -119,3 +119,10 @@ if (IS_ADMIN) {
   };
 }
 (async () => { job = await api(""); tracks = job.tracks; renderTable(); renderNow(); })();
+// keep the sticky player (phones) just under the header, and keep the current row visible below it
+function measure() {
+  const h = document.querySelector("header")?.offsetHeight || 57, np = document.querySelector(".np");
+  document.documentElement.style.setProperty("--hdr", h + "px");
+  document.documentElement.style.setProperty("--np", (getComputedStyle(np).position === "sticky" ? np.offsetHeight : 0) + "px");
+}
+addEventListener("resize", measure); measure();

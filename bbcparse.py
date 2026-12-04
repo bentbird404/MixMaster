@@ -177,12 +177,40 @@ def http_get(url, timeout=30, tries=6, log=print):
         delay *= 2
 
 
+PID_RE = re.compile(r"[bcdfghjklmnpqrstvwxyz][0-9bcdfghjklmnpqrstvwxyz]{7}")   # BBC programme ids
+BBC_HOSTS = {"www.bbc.co.uk", "bbc.co.uk", "www.bbc.com", "bbc.com"}
+
+
+def episode_pid(text):
+    """The episode id from a pasted BBC Sounds link or a bare id, or None.
+
+    Only https?://(www.)bbc.co.uk|bbc.com/sounds/play/<id> is accepted, with no
+    credentials or port. Nothing else from the text is ever used: the app only
+    requests URLs it builds itself from the id.
+    """
+    from urllib.parse import urlsplit
+    t = str(text or "").strip()
+    if not t or len(t) > 300 or any(ord(c) < 33 or ord(c) == 127 for c in t):
+        return None
+    if PID_RE.fullmatch(t):
+        return t
+    try:
+        u = urlsplit(t if "://" in t else "https://" + t)
+        host, port = (u.hostname or "").lower(), u.port
+    except ValueError:
+        return None
+    if u.scheme not in ("http", "https") or u.username or u.password or port or host not in BBC_HOSTS:
+        return None
+    m = re.fullmatch(r"/sounds/play/([0-9a-z]{8})/?", u.path)
+    return m.group(1) if m and PID_RE.fullmatch(m.group(1)) else None
+
+
 def fetch_page(pid_or_url, log=print):
     """Direct mode: needs the server's traffic to exit in the UK."""
-    m = re.search(r"([a-z0-9]{8})/?(?:[?#].*)?$", pid_or_url.strip())
-    if not m:
-        raise ValueError("That doesn't look like a BBC Sounds episode link")
-    return http_get(f"https://www.bbc.co.uk/sounds/play/{m.group(1)}", log=log).decode("utf-8")
+    pid = episode_pid(pid_or_url)
+    if not pid:
+        raise ValueError("Use a BBC Sounds episode link like https://www.bbc.co.uk/sounds/play/m0034bt8")
+    return http_get(f"https://www.bbc.co.uk/sounds/play/{pid}", log=log).decode("utf-8")
 
 
 def stream_url(version_pid, log=print):
