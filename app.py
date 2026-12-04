@@ -192,6 +192,12 @@ def users_page():
                 auth.delete_user(name); msg = f"Removed {name}"
             elif act == "password":
                 auth.set_password(name, f.get("password", "")); msg = f"Changed {name}'s password"
+            elif act == "approval":
+                on = f.get("value") == "on"
+                let_in = auth.set_approval(on)
+                msg = ("Approval is on: new users wait for you here" if on else
+                       "Approval is off: new users can log in once they confirm their email"
+                       + (f". Let in {', '.join(let_in)}, who were waiting" if let_in else ""))
             elif act == "add":
                 auth.add_user(name, f.get("email", "").strip(), f.get("password", "")); msg = f"Added {name}"
         except ValueError as e:
@@ -199,7 +205,7 @@ def users_page():
     users = sorted(auth.load_users().items(), key=lambda kv: ({"pending": 0, "unconfirmed": 1, "active": 2}.get(kv[1].get("status"), 3), kv[0].lower()))
     return render_template("users.html", users=users, msg=msg, error=err, admin_user=auth.ADMIN_USER,
                            mail_ok=mailer.configured(), admin_email=mailer.ADMIN_EMAIL,
-                           signup_on=auth.SIGNUP), (400 if err else 200)
+                           signup_on=auth.SIGNUP, approval_on=auth.approval_on()), (400 if err else 200)
 
 
 @app.post("/settings/auto")

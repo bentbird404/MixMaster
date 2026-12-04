@@ -21,6 +21,7 @@ DEFAULTS = dict(
     save_dir="",             # subfolder of the mixes folder; "" = the folder itself
     latest_url="https://www.bbc.co.uk/sounds/category/music-danceandelectronica?sort=latest",
     latest_pages="2",        # how many pages of that list to read
+    require_approval="on",   # on: new users wait for the admin; off: confirming their email is enough
 )
 
 _cache = None
@@ -55,6 +56,8 @@ def update(values):
             elif k == "latest_pages":
                 if not v.isdigit() or not 1 <= int(v) <= 5:
                     raise ValueError("Pages to read should be 1 to 5")
+            elif k == "require_approval" and v not in ("on", "off"):
+                raise ValueError("Approval is on or off")
             elif k == "latest_url" and not re.match(r"https://www\.bbc\.co\.uk/sounds/", v):
                 raise ValueError("The latest list must be a https://www.bbc.co.uk/sounds/ page")
             s[k] = v

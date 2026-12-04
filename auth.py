@@ -119,8 +119,23 @@ def init(app, job_done):
                     **(_waiting() if admin else dict(pending_users=0, unconfirmed_users=0)))
 
 
+def approval_on():
+    return settings.get().get("require_approval", "on") != "off"
+
+
+def set_approval(on):
+    """Turn the approval step on or off. Turning it off lets in anyone already confirmed and waiting."""
+    settings.update(dict(require_approval="on" if on else "off"))
+    let_in = [] if on else [n for n, u in load_users().items() if u.get("status") == "pending"]
+    for n in let_in:
+        approve(n)
+    return let_in
+
+
 def _waiting():
     """Accounts the admin hasn't approved yet (confirmed, and still waiting on their email link)."""
+    if not approval_on():   # nothing for the admin to do: confirming is enough
+        return dict(pending_users=0, unconfirmed_users=0)
     st = [u.get("status") for u in load_users().values()]
     return dict(pending_users=st.count("pending") + st.count("unconfirmed"), unconfirmed_users=st.count("unconfirmed"))
 
@@ -505,9 +520,11 @@ def signup():
                             "The link works for 2 days. Then the admin approves your account "
                             "and you'll get another email.\n\nIf this wasn't you, ignore this email.\n")
                 mailer.to_admin(f"Mixmaster: {name} signed up",
-                                f"{name} <{email}> signed up and needs your approval.\n"
-                                "They've been sent a link to confirm their email. You'll get another email when they do, "
-                                "or approve them now if you know them.\n\n"
+                                ((f"{name} <{email}> signed up and needs your approval.\n"
+                                 "They've been sent a link to confirm their email. You'll get another email when they do, "
+                                 "or approve them now if you know them.\n\n") if approval_on() else
+                                (f"{name} <{email}> signed up. Approval is off, so they can log in as soon as "
+                                 "they confirm their email.\n\n")) +
                                 f"Users page:\n{mailer.link('/users', request.host_url)}\n")
                 done = email
     return render_template("signup.html", error=error, done=done, form=f if error else {})
@@ -530,6 +547,13 @@ def confirm(token):
         if fresh:
             me["status"] = "pending"
             _write_json(USERS, u)
+    if fresh and not approval_on():
+        approve(d["u"])
+        mailer.to_admin(f"Mixmaster: {d['u']} joined",
+                        f"{d['u']} <{d['e']}> confirmed their email and can now log in (approval is off).\n\n"
+                        f"Turn them off or remove them here:\n{mailer.link('/users', request.host_url)}\n")
+        return render_template("message.html", title="You're in",
+                               text="Thanks, your email is confirmed and your account is ready.")
     if fresh:
         mailer.to_admin(f"Mixmaster: {d['u']} is waiting for approval",
                         f"{d['u']} <{d['e']}> signed up and confirmed their email.\n\n"

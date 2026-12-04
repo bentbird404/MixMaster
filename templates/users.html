@@ -9,7 +9,14 @@
 {% if error %}<div class="warn">{{ error }}</div>{% endif %}
 
 <section class="card">
-  <p class="mut">Users can listen to and download finished mixes and request episodes. Nothing else. {% if signup_on %}People sign up at <code>/signup</code>, confirm their email, then wait here for you to approve them.{% else %}Signup is off (<code>MIXMASTER_SIGNUP=off</code>).{% endif %} The admin login (<b>{{ admin_user }}</b>) is set in the server's <code>.env</code>.</p>
+  <form method="post" class="row" style="margin-bottom:10px">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="action" value="approval">
+    <input type="hidden" name="value" value="{{ 'off' if approval_on else 'on' }}">
+    <span style="flex:1"><b>Approve new users:</b> {{ 'On' if approval_on else 'Off' }}<br>
+      <span class="mut">{{ "New users wait for you to approve them." if approval_on else "New users can log in as soon as they confirm their email. You'll still get an email for each one." }}</span></span>
+    <button class="{{ '' if approval_on else 'go' }}">{{ 'Turn off' if approval_on else 'Turn on' }}</button>
+  </form>
+  <p class="mut">Users can listen to and download finished mixes and request episodes. Nothing else. {% if signup_on %}People sign up at <code>/signup</code> and confirm their email{% if approval_on %}, then wait here for you to approve them{% else %}, then they can log in straight away{% endif %}.{% else %}Signup is off (<code>MIXMASTER_SIGNUP=off</code>).{% endif %} The admin login (<b>{{ admin_user }}</b>) is set in the server's <code>.env</code>.</p>
   {% if users %}<div class="tablewrap"><table class="users">
   <tr><th>User</th><th>Email</th><th>Status</th><th>Since</th><th></th></tr>
   {% for name, u in users %}<tr>
