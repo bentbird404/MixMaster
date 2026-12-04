@@ -52,7 +52,7 @@
   <input type="hidden" name="csrf" value="{{ csrf_token }}">
   {% if allow_fetch %}
   <label class="field"><span>BBC Sounds episode link</span>
-    <input type="text" name="url" id="url" placeholder="https://www.bbc.co.uk/sounds/play/m0034bt8"></label>
+    <input type="text" name="url" id="url" placeholder="&lt;Paste Here&gt;"></label>
   <p class="mut">or upload the saved page (in Safari: File → Save As, Format: Page Source)</p>
   {% else %}<p class="mut">Upload the saved BBC Sounds page (in Safari: File → Save As, Format: Page Source)</p>{% endif %}
   <input type="file" name="html" accept=".html,.htm">
