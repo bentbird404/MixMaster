@@ -173,3 +173,4 @@ details.inline summary::-webkit-details-marker{display:none}
 .req-inline{display:none;color:var(--ok);font-weight:600}
 @media (max-width:600px){#lib .lt-row .pill{font-size:11px;padding:1px 6px}#lib .req-side{display:none}#lib .req-inline{display:inline}}
 #lib .lt-row{padding:8px 10px}
+#lib .lib-row[hidden],#lib-none[hidden]{display:none}
