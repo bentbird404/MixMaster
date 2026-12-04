@@ -451,7 +451,9 @@ def login_otp():
             error = "Too many wrong codes. Try again in 15 minutes."
         else:
             step = totp_check(secret, request.form.get("code"), -1 if enrol else t.get("last", -1))
-            if step is None:
+            if step is None and not enrol and totp_check(secret, request.form.get("code")) is not None:
+                error = "That code has already been used. Wait for the next one in your authenticator app."
+            elif step is None:
                 failed(*keys)
                 error = "That code didn't match. Check the phone's clock is set automatically."
             else:
