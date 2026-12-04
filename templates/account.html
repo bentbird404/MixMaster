@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Account · Mixmaster{% endblock %}
+{% block body %}
+<form class="card login" method="post" action="/account">
+  <h1 style="margin-top:0">Your account</h1>
+  <p class="mut">Logged in as <b>{{ user }}</b>{% if email %} · {{ email }}{% endif %}</p>
+  {% if not auth_on %}<div class="warn">Logins are turned off, so there's no password to change.</div>{% endif %}
+  {% if msg %}<p class="ok">✓ {{ msg }}</p>{% endif %}
+  {% if error %}<div class="warn">{{ error }}</div>{% endif %}
+  <h3>Change password</h3>
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="text" name="username" value="{{ user }}" autocomplete="username" hidden>
+  <label class="field"><span>Current password</span><input type="password" name="old" autocomplete="current-password" required></label>
+  <label class="field"><span>New password ({{ 12 if is_admin else 8 }}+ characters)</span><input type="password" name="new" autocomplete="new-password" minlength="{{ 12 if is_admin else 8 }}" required></label>
+  <label class="field"><span>New password again</span><input type="password" name="new2" autocomplete="new-password" minlength="{{ 12 if is_admin else 8 }}" required></label>
+  <button class="primary big" style="width:100%">Change password</button>
+  {% if is_admin %}<p class="mut" style="margin-bottom:0">Forgot it? Change <code>MIXMASTER_ADMIN_PASSWORD</code> in the server's <code>.env</code> and restart: the new one from there takes over.</p>{% endif %}
+</form>
+{% endblock %}

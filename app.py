@@ -122,6 +122,26 @@ def _settings(**kw):
                            tz=os.environ.get("TZ") or "UTC", **kw)
 
 
+@app.route("/account", methods=["GET", "POST"])
+def account():
+    msg = err = None
+    if request.method == "POST" and auth.ENABLED:
+        f = request.form
+        keys = (auth._ip(), "user:" + (g.user or "").lower())
+        if auth.locked(*keys):
+            err = "Too many wrong tries. Try again in 15 minutes."
+        else:
+            try:
+                auth.change_password(g.user, f.get("old", ""), f.get("new", ""), f.get("new2", ""))
+                msg = "Password changed. You've been logged out everywhere else."
+            except ValueError as e:
+                if "current password" in str(e):
+                    auth.failed(*keys)
+                err = str(e)
+    return render_template("account.html", msg=msg, error=err,
+                           email=auth.user_email(g.user) if g.get("user") else ""), (400 if err else 200)
+
+
 @app.route("/users", methods=["GET", "POST"])
 def users_page():
     msg = err = None

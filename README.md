@@ -52,12 +52,13 @@ Compare `src/compose.yaml` and `src/.env.example` with your copies when they cha
 ## Logins
 - **Admin** (`MIXMASTER_ADMIN_USER` / `MIXMASTER_ADMIN_PASSWORD` in `.env`) can do everything.
   The first login sets up an authenticator app (scan a QR code); every login after that asks
-  for a 6-digit code. Lost the phone? Delete `MIXES_DIR/.mixmaster/admin_totp.json` and log in
+  for a 6-digit code. Change the password on the **Account** page (click your name); forgot it?
+  Change `MIXMASTER_ADMIN_PASSWORD` in `.env` and restart, and that one takes over. Lost the phone? Delete `MIXES_DIR/.mixmaster/admin_totp.json` and log in
   again to set it up afresh.
 - **Users** can only list finished mixes, listen to them, download their zip, and request
   episodes. They sign up at `/signup`, confirm their email, and then the admin approves them
   on the **Users** page (the admin gets an email). The admin can also add users directly, turn
-  them off, reset passwords and remove them. `MIXMASTER_SIGNUP=off` hides signup.
+  them off, reset passwords and remove them. Users change their own password on the Account page. `MIXMASTER_SIGNUP=off` hides signup.
 - **Requests:** users pick an episode from the latest list (or paste a link). The admin is
   emailed, approves or declines on the home page, and approved episodes are queued and split.
   The user gets an email with a link when it's ready.

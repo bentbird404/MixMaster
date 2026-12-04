@@ -31,7 +31,7 @@ SECRET_FILE = os.path.join(STATE, "secret_key")
 
 # endpoints anyone may reach, and the ones a viewer may reach
 PUBLIC = {"login", "login_otp", "signup", "confirm", "static", "healthz"}
-VIEWER = {"index", "logout", "listen_page", "audio", "art", "zipped", "api_job",
+VIEWER = {"index", "logout", "account", "listen_page", "audio", "art", "zipped", "api_job",
           "api_latest", "api_requests", "api_request_add"}
 VIEWER_JOB = {"listen_page", "audio", "art", "zipped", "api_job"}   # only finished mixes
 
@@ -229,8 +229,46 @@ def _stamp(pw_hash):
     return hashlib.sha256((pw_hash or "").encode()).hexdigest()[:12]
 
 
-def _admin_hash():
+ADMIN_FILE = os.path.join(STATE, "admin_password.json")
+
+
+def _env_hash():
     return ADMIN_PASSWORD if ADMIN_PASSWORD.startswith(("scrypt:", "pbkdf2:")) else "plain:" + ADMIN_PASSWORD
+
+
+def _admin_hash():
+    """The admin's password hash: one set on the Account page wins, until the .env password
+    is changed (that's how to reset a forgotten admin password)."""
+    try:
+        d = json.load(open(ADMIN_FILE, encoding="utf-8"))
+        if d.get("env") == _stamp(_env_hash()):
+            return d["hash"]
+    except Exception:
+        pass
+    return _env_hash()
+
+
+def change_password(name, old, new, new2):
+    """A logged-in user changes their own password. Returns the new hash."""
+    r = check(name, old)
+    if not r:
+        raise ValueError("Your current password isn't right")
+    if new != new2:
+        raise ValueError("The two new passwords don't match")
+    if len(new) < (12 if r[0] == "admin" else 8):
+        raise ValueError(f"Use at least {12 if r[0] == 'admin' else 8} characters")
+    if new == old:
+        raise ValueError("That's the same as your current password")
+    h = generate_password_hash(new)
+    if r[0] == "admin":
+        _write_json(ADMIN_FILE, dict(hash=h, env=_stamp(_env_hash()), changed=time.strftime("%Y-%m-%d")))
+    else:
+        with _ulock:
+            u = load_users()
+            u[name]["hash"] = h
+            _write_json(USERS, u)
+    _start_session(name, h)   # keeps this session; every other session is logged out
+    return h
 
 
 def current():
@@ -249,8 +287,8 @@ def check(name, password):
     """(role, hash, status) if the name and password are right, else None."""
     if name == ADMIN_USER and ADMIN_PASSWORD:
         h = _admin_hash()
-        ok = check_password_hash(h, password) if not h.startswith("plain:") else \
-            hmac.compare_digest(password.encode(), ADMIN_PASSWORD.encode())
+        ok = hmac.compare_digest(password.encode(), h[6:].encode()) if h.startswith("plain:") else \
+            check_password_hash(h, password)
         return ("admin", h, "active") if ok else None
     u = load_users().get(name)
     if u and check_password_hash(u["hash"], password):
