@@ -118,14 +118,17 @@ if (dlg) {
 async function loadRequests() {
   const box = $("#requests"); if (!box) return;
   let all = []; try { all = await (await fetch("/api/requests")).json(); } catch (e) { return; }
-  const open = all.filter(r => r.status === "pending");
+  const open = all.filter(r => r.status === "pending" || r.status === "approved");
   box.hidden = !open.length;
+  const btn = (r, a, cls, label) => `<button class="icon ${cls}" data-rq="${esc(r.id)}" data-a="${a}">${label}</button>`;
   $("#rq-list").innerHTML = open.map(r => `<div class="req-row">
       <span style="flex:1;min-width:0"><b>${esc(r.show || "Episode")}</b> ${esc(r.title)}<br>
-        <span class="mut">asked by ${esc(r.users.join(", "))} · <a href="${esc(r.url)}" target="_blank" rel="noopener">BBC page</a></span></span>
-      <button class="icon go" data-rq="${esc(r.id)}" data-a="approve">Approve</button>
-      <button class="icon danger" data-rq="${esc(r.id)}" data-a="decline">Decline</button></div>`).join("");
+        <span class="mut">asked by ${esc(r.users.join(", "))} · ${new Date(r.created * 1000).toLocaleDateString()} · <a href="${esc(r.url)}" target="_blank" rel="noopener">BBC page</a></span>
+        ${r.status === "approved" ? `<br><span class="${r.stuck ? "warn-text" : "mut"}">Approved · ${esc(r.progress)}</span>` : ""}</span>
+      ${r.status === "pending" ? btn(r, "approve", "go", "Approve") + btn(r, "decline", "danger", "Decline")
+        : (r.stuck ? btn(r, "retry", "go", "Retry") : "") + btn(r, "remove", "danger", "Remove")}</div>`).join("");
   $("#rq-list").querySelectorAll("[data-rq]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
     await post(`/api/requests/${b.dataset.rq}`, { action: b.dataset.a });
     loadRequests(); loadQueue(); loadLatest(false);
   });

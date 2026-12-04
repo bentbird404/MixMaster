@@ -420,17 +420,22 @@ def modified(job):
                 or job["tracks"] != o.get("tracks", job["tracks"]))
 
 
+def _rank(j):
+    """A finished copy of an episode beats a newer unfinished one."""
+    return j["process"]["state"] == "done", j["created"]
+
+
 def find_by_pid(pid):
     hits = [j for j in JOBS.values() if j["source"].get("episode_pid") == pid]
-    return max(hits, key=lambda j: j["created"]) if hits else None
+    return max(hits, key=_rank) if hits else None
 
 
 def library():
-    """Newest job per episode, newest first."""
+    """One job per episode (the finished one if there is one), newest first."""
     best = {}
     for j in JOBS.values():
         pid = j["source"].get("episode_pid") or j["id"]
-        if pid not in best or j["created"] > best[pid]["created"]:
+        if pid not in best or _rank(j) > _rank(best[pid]):
             best[pid] = j
     return sorted(best.values(), key=lambda j: j["created"], reverse=True)
 

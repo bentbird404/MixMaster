@@ -1,5 +1,5 @@
 """Mixmaster web app: BBC Sounds mix -> tagged raw file and/or split tracks."""
-import io, logging, os, sys, zipfile
+import io, logging, os, re, sys, zipfile
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
@@ -47,12 +47,27 @@ def _view(job):
 
 # ---------- pages ----------
 
+def _lib_rows(lib):
+    """Library rows: show name, artist and date, and whether a user asked for it
+    (for a standard user: whether they did)."""
+    requests_store.reconcile()
+    reqs = requests_store.all_() if auth.is_admin() else requests_store.for_user(g.user)
+    asked = {r["pid"] for r in reqs if r["status"] in ("pending", "approved", "done")}
+    rows = []
+    for j in lib:
+        m = j["mix"]
+        show = m.get("brand") or re.sub(r"\s*\(\d{4}-\d\d-\d\d\)$", "", m.get("album") or "")
+        rows.append(dict(j=j, show=show or m.get("album") or "Episode", artist=m.get("artist") or "",
+                         date=m.get("date") or "", requested=j["source"].get("episode_pid") in asked))
+    return rows
+
+
 @app.get("/")
-def index():
+def index(error=None, status=200):
     lib = jobs.library()
     if not auth.is_admin():
         lib = [j for j in lib if j["process"]["state"] == "done"]
-    return render_template("index.html", jobs=lib, allow_fetch=ALLOW_FETCH)
+    return render_template("index.html", rows=_lib_rows(lib), allow_fetch=ALLOW_FETCH, error=error), status
 
 
 @app.post("/new")
@@ -65,8 +80,7 @@ def new():
         # same as "Queue selected": the queue fetches the page, downloads and splits
         pid = bbcparse.episode_pid(url)
         if not pid:
-            return render_template("index.html", jobs=jobs.library(), allow_fetch=ALLOW_FETCH,
-                                   error="Use a BBC Sounds episode link like https://www.bbc.co.uk/sounds/play/m0034bt8"), 400
+            return index(error="Use a BBC Sounds episode link like https://www.bbc.co.uk/sounds/play/m0034bt8", status=400)
         return _queue_and_home(pid)
     try:
         if f and f.filename:
@@ -74,12 +88,10 @@ def new():
         elif url and ALLOW_FETCH:
             html = bbcparse.fetch_page(url)
         else:
-            return render_template("index.html", jobs=jobs.library(), allow_fetch=ALLOW_FETCH,
-                                   error="Upload the saved BBC Sounds page or paste its link."), 400
+            return index(error="Upload the saved BBC Sounds page or paste its link.", status=400)
         mix = bbcparse.parse(html)
     except Exception as e:
-        return render_template("index.html", jobs=jobs.library(), allow_fetch=ALLOW_FETCH,
-                               error=f"Couldn't read that page: {e}"), 400
+        return index(error=f"Couldn't read that page: {e}", status=400)
     existing = jobs.find_by_pid(mix.episode_pid)
     if existing and not auto:   # one version per episode: open the one we have
         return redirect(url_for("job_page", jid=existing["id"], existing=1))
@@ -218,8 +230,9 @@ def api_shows():
 
 @app.get("/api/requests")
 def api_requests():
+    requests_store.reconcile()
     if auth.is_admin():
-        return jsonify(requests_store.all_())
+        return jsonify(_admin_requests())
     me = g.user
     return jsonify([dict(r, users=[me]) for r in requests_store.for_user(me)])
 
@@ -236,10 +249,11 @@ def api_request_add():
         if not requests_store.allowed(g.user):
             return jsonify(error="That's a lot of requests. Try again later."), 429
     requests_store.note_request(g.user or "admin")
-    info = dict(title="", show="", image="", released="")   # never trust names sent by the browser
+    info = dict(title="", show="", image="", released="", expires="")   # never trust names sent by the browser
     e = next((e for e in (catalog.load_cache() or {}).get("episodes", []) if e["pid"] == pid), None)
     if e:
-        info.update(title=e["title"], show=e["show"], image=e["image"], released=e["released"])
+        info.update(title=e["title"], show=e["show"], image=e["image"], released=e["released"],
+                    expires=e.get("expires") or "")
     elif not jobs.find_by_pid(pid) and not any(r["pid"] == pid for r in requests_store.all_()):
         # a link that isn't in the latest list: read its BBC page once (one try, no retries)
         try:
@@ -257,14 +271,32 @@ def api_request_add():
     return jsonify(ok=True, message=msg)
 
 
+def _admin_requests():
+    """All requests, with where each approved one has got to in the queue."""
+    queue = {q["pid"]: q for q in jobs.QUEUE}
+    out = []
+    for r in requests_store.all_():
+        r = dict(r)
+        if r["status"] == "approved":
+            q = queue.get(r["pid"])
+            r["progress"] = (("Failed: " + (q.get("error") or "")[:120]) if q["state"] == "failed" else q["state"]) \
+                if q else "Not in the queue"
+            r["stuck"] = not q or q["state"] == "failed"
+        out.append(r)
+    return out
+
+
 @app.post("/api/requests/<rid>")
 def api_request_decide(rid):
     b = request.get_json(force=True)
-    if b.get("action") == "remove":
+    a = b.get("action")
+    if a == "remove":
         requests_store.remove(rid)
-    else:
-        requests_store.decide(rid, b.get("action") == "approve", b.get("note", ""))
-    return jsonify(requests_store.all_())
+    elif a == "retry":
+        requests_store.retry(rid)
+    elif a in ("approve", "decline"):
+        requests_store.decide(rid, a == "approve", b.get("note", ""))
+    return jsonify(_admin_requests())
 
 
 @app.get("/healthz")

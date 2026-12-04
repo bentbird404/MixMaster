@@ -52,7 +52,7 @@ def for_user(user):
     return [r for r in _load() if user in r["users"]]
 
 
-def add(user, pid, title="", show="", image="", released=""):
+def add(user, pid, title="", show="", image="", released="", expires=""):
     """Returns (request, message). Joins an open request for the same episode."""
     if not pid:
         raise ValueError("That doesn't look like a BBC Sounds episode link")
@@ -69,7 +69,7 @@ def add(user, pid, title="", show="", image="", released=""):
             return r, "Already requested; you'll get an email when it's ready."
         r = dict(id=secrets.token_hex(4), pid=pid, title=str(title or "")[:200], show=str(show or "")[:200],
                  url=f"https://www.bbc.co.uk/sounds/play/{pid}", users=[user],
-                 image=str(image or "")[:300], released=str(released or "")[:10], status="pending",
+                 image=str(image or "")[:300], released=str(released or "")[:10], expires=str(expires or "")[:40], status="pending",
                  created=time.time(), job=None, note="")
         reqs.append(r)
         _save(reqs)
@@ -96,6 +96,48 @@ def decide(rid, approve, note="", by="admin"):
     return r
 
 
+def retry(rid):
+    """Queue an approved request again (its download or split failed, or it was taken off the queue)."""
+    r = next((x for x in _load() if x["id"] == rid), None)
+    if r and r["status"] == "approved":
+        jobs.queue_add([dict(pid=r["pid"], url=r["url"], title=f"{r['show']}: {r['title']}".strip(": ") or r["pid"])],
+                       process=True, by="request: " + ", ".join(r["users"]))
+    return r
+
+
+EXPIRE_DAYS = 30      # a request nobody acted on drops off after this
+FORGET_DAYS = 90      # declined and expired requests are forgotten after this
+
+
+def reconcile():
+    """Tidy up requests: mark ones whose mix is ready (however it was made), expire stale
+    pending ones (old, or past the episode's BBC availability) and forget old closed ones."""
+    import catalog
+    now, ready = time.time(), []
+    with _lock:
+        reqs, changed = _load(), False
+        for r in reqs:
+            if r["status"] in ("pending", "approved"):
+                j = jobs.find_by_pid(r["pid"])
+                if j and j["process"]["state"] == "done":
+                    r.update(status="done", job=j["id"])
+                    ready.append((r, j))
+                    changed = True
+                elif r["status"] == "pending" and (now - r["created"] > EXPIRE_DAYS * 86400
+                                                   or (catalog.days_left(r.get("expires")) or 0) < 0):
+                    r.update(status="expired", closed=now)
+                    changed = True
+            elif r["status"] == "declined" and not r.get("closed"):
+                r["closed"] = now
+                changed = True
+        keep = [r for r in reqs if r["status"] not in ("declined", "expired")
+                or now - r.get("closed", now) < FORGET_DAYS * 86400]
+        if changed or len(keep) != len(reqs):
+            _save(keep)
+    for r, j in ready:
+        _ready_mail(r, j)
+
+
 def remove(rid):
     with _lock:
         _save([x for x in _load() if x["id"] != rid])
@@ -119,9 +161,13 @@ def on_queue_done(q, job):
         if hit:
             _save(reqs)
     for r in hit:
-        _tell(r, f"Mixmaster: {job['mix']['artist']} is ready",
-              f"The mix you asked for is ready:\n{job['mix']['artist']} · {job['mix']['album']}\n\n"
-              f"Listen or download it here:\n{mailer.link('/job/' + job['id'] + '/listen')}")
+        _ready_mail(r, job)
+
+
+def _ready_mail(r, job):
+    _tell(r, f"Mixmaster: {job['mix']['artist']} is ready",
+          f"The mix you asked for is ready:\n{job['mix']['artist']} · {job['mix']['album']}\n\n"
+          f"Listen or download it here:\n{mailer.link('/job/' + job['id'] + '/listen')}")
 
 
 jobs.ON_QUEUE_DONE.append(on_queue_done)

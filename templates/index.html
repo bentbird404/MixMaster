@@ -1,30 +1,47 @@
 {% extends "base.html" %}
 {% block body %}
-<section class="card"><h2>{{ 'Your mixes' if is_admin else 'Available Episodes' }}</h2>
-<div class="lib" id="lib">
-{% for j in jobs %}
-  <div class="lib-row" data-id="{{ j.id }}">
-    <img class="thumb" src="/job/{{ j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
-    <a class="lib-main" href="{{ ('/job/' ~ j.id) if is_admin else ('/job/' ~ j.id ~ '/listen') }}"><b>{{ j.mix.artist }}</b><br><span class="mut">{{ j.mix.album if is_admin else j|edition }}</span></a>
-    {% if is_admin %}<span class="pill {{ 'done' if j.process.state == 'done' }}">{% if j.process.state == 'done' %}Available{% elif j.process.state in ('waiting','running') %}processing{% elif j.audio.state == 'downloading' %}downloading{% elif j.audio.state == 'ready' %}audio ready{% else %}not downloaded{% endif %}</span>{% endif %}
-    <span class="icons">
-      {% if j.audio.state == 'ready' %}<a class="ibtn" href="/job/{{ j.id }}/listen" title="Listen and edit">{% include "icon_play.svg" %}</a>{% else %}<span class="ibtn off" title="Download the audio to listen">{% include "icon_play.svg" %}</span>{% endif %}
+<section class="card" id="library">
+  <div class="card-head"><div><h2>Available Episodes</h2><div class="mut" id="lib-meta">{{ rows|length }} episode{{ '' if rows|length == 1 else 's' }}</div></div></div>
+  <div class="row lt-tools">
+    <input type="text" id="lib-q" placeholder="Search show or artist…" style="flex:1;min-width:180px">
+    <label class="mut" style="white-space:nowrap" title="{{ 'Only episodes a user asked for' if is_admin else 'Only episodes you asked for' }}"><input type="checkbox" id="lib-req"> Requested</label>
+  </div>
+  <div class="lt-list auto" id="lib">
+{% for r in rows %}{% set j = r.j %}
+  <div class="lt-row lib-row" data-id="{{ j.id }}" data-q="{{ (r.show ~ ' ' ~ r.artist ~ ' ' ~ r.date)|lower }}"{% if r.requested %} data-req="1"{% endif %}>
+    <img class="thumb" loading="lazy" src="/job/{{ j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
+    <a class="lt-main" href="{{ ('/job/' ~ j.id) if is_admin else ('/job/' ~ j.id ~ '/listen') }}"><b>{{ r.show }}</b><div>{{ r.artist }}</div><div class="mut">{{ r.date }}{% if r.requested %}<span class="req-inline"> · Requested</span>{% endif %}{% if r.date %} · {% endif %}{{ j|edition }}</div></a>
+    <span class="lt-side icons">
+      {% if r.requested %}<span class="pill req req-side">Requested</span>{% endif %}
+      {% if is_admin and j.process.state != 'done' %}<span class="pill">{% if j.process.state in ('waiting','running') %}processing{% elif j.audio.state == 'downloading' %}downloading{% elif j.audio.state == 'ready' %}audio ready{% else %}not downloaded{% endif %}</span>{% endif %}
+      {% if j.audio.state == 'ready' %}<a class="ibtn" href="/job/{{ j.id }}/listen" title="Listen">{% include "icon_play.svg" %}</a>{% else %}<span class="ibtn off" title="Download the audio to listen">{% include "icon_play.svg" %}</span>{% endif %}
       {% if is_admin %}<a class="ibtn" href="/job/{{ j.id }}" title="Edit">{% include "icon_edit.svg" %}</a>{% endif %}
       {% if j.process.state == 'done' %}<a class="ibtn" href="/job/{{ j.id }}/zip" title="Download zip">{% include "icon_download.svg" %}</a>{% else %}<span class="ibtn off" title="Nothing saved yet">{% include "icon_download.svg" %}</span>{% endif %}
       {% if is_admin %}<button class="ibtn danger" data-del="{{ j.id }}" data-name="{{ j.mix.artist }} · {{ j.mix.album }}" data-out="{{ (j.process.outdir or '')|hostpath }}" title="Delete">{% include "icon_trash.svg" %}</button>{% endif %}
     </span>
   </div>
-{% else %}<p class="mut">{{ 'None yet.' if is_admin else 'No episodes are ready yet.' }}</p>{% endfor %}
-</div></section>
+{% endfor %}
+  <p class="mut" id="lib-none" style="padding:12px"{% if rows %} hidden{% endif %}>{{ 'None yet.' if not rows else 'Nothing matches.' }}</p>
+  </div>
+</section>
+<script>(() => {   // search and the Requested filter for the list above
+  const q = document.getElementById("lib-q"), req = document.getElementById("lib-req"), rows = [...document.querySelectorAll("#lib .lib-row")];
+  const total = rows.length, none = document.getElementById("lib-none"), meta = document.getElementById("lib-meta");
+  const f = () => { const t = q.value.trim().toLowerCase(); let n = 0;
+    rows.forEach(r => { const show = (!t || r.dataset.q.includes(t)) && (!req.checked || !!r.dataset.req); r.hidden = !show; n += show ? 1 : 0; });
+    meta.textContent = (n === total ? "" : `${n} of `) + `${total} episode${total === 1 ? "" : "s"}`;
+    none.hidden = n > 0; none.textContent = total ? "Nothing matches." : "{{ 'None yet.' if is_admin else 'No episodes are ready yet.' }}"; };
+  q.oninput = f; req.onchange = f; f();
+})();</script>
 
 {% if is_admin %}
 <section class="card" id="requests" hidden>
-  <div class="card-head"><h2>Requests</h2><span class="mut">Approving queues the episode and splits it. The user is emailed when it's ready.</span></div>
+  <div class="card-head"><div><h2>User Requests</h2><div class="mut">Approving queues the episode and splits it. The user is emailed when it's ready. Requests nobody acts on drop off after 30 days, or when BBC stops offering the episode.</div></div></div>
   <div id="rq-list"></div>
 </section>
 {% if allow_fetch %}
 <section class="card" id="latest">
-  <div class="card-head"><div><h2>Available Episodes</h2><div class="mut" id="lt-meta">Loading…</div></div>
+  <div class="card-head"><div><h2>Request an Episode</h2><div class="mut" id="lt-meta">Loading…</div></div>
     <button id="lt-refresh" title="Fetch the list again from BBC">Refresh</button></div>
   <div class="row lt-tools">
     <input type="text" id="lt-q" placeholder="Search show, title or artist…" style="flex:1;min-width:180px">
@@ -74,12 +91,8 @@
   <div class="row" style="margin-top:16px"><span class="spacer"></span>
     <button id="del-cancel">Cancel</button><button class="primary danger-fill" id="del-ok">Delete</button></div>
 </dialog>
-<script src="{{ url_for('static', filename='home.js') }}?v=9"></script>
+<script src="{{ url_for('static', filename='home.js') }}?v=10"></script>
 {% else %}
-<section class="card" id="mine" hidden>
-  <h2>Your Requests</h2>
-  <div class="lt-list auto" id="v-mine"></div>
-</section>
 <section class="card" id="ask">
   <div class="card-head"><div><h2>Request an Episode</h2><div class="mut" id="v-meta">Loading the latest episodes…</div></div></div>
   <input type="text" id="v-q" placeholder="Search show or title…" style="width:100%;margin-bottom:8px">
@@ -89,6 +102,6 @@
     <button id="v-url-go">Request</button></div>
   <div id="v-msg"></div>
 </section>
-<script src="{{ url_for('static', filename='viewer.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='viewer.js') }}?v=4"></script>
 {% endif %}
 {% endblock %}

@@ -1,4 +1,4 @@
-// Home for standard users: your requests, and the latest list to request from.
+// Home for standard users: the latest list to request from (plus any of your open requests that aren't in it).
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function post(url, body) {
@@ -27,14 +27,18 @@ const row = (e, act) => `<div class="lt-row">
 
 function render() {
   const q = $("#v-q").value.trim().toLowerCase();
-  const list = eps.filter(e => !q || `${e.show} ${e.title} ${e.synopsis}`.toLowerCase().includes(q));
+  const inList = new Set(eps.map(e => e.pid));
+  // open requests made from a pasted link (or that have left the latest list) still show here until filled or expired
+  const extra = mine.filter(r => !inList.has(r.pid) && (r.status === "pending" || r.status === "approved"))
+    .map(r => ({ pid: r.pid, show: r.show, title: r.title, image: r.image, released: r.released, requested: r.status, synopsis: "" }));
+  const all = extra.concat(eps);
+  const list = all.filter(e => !q || `${e.show} ${e.title} ${e.synopsis}`.toLowerCase().includes(q));
+  $("#v-meta").textContent = `${list.length === all.length ? "" : list.length + " of "}${all.length} episodes`;
   $("#v-list").innerHTML = list.map(e => row(e, actions(e.job, e.requested, e.pid))).join("")
-    || `<p class="mut" style="padding:12px">${eps.length ? "Nothing matches." : "No episodes."}</p>`;
+    || `<p class="mut" style="padding:12px">${all.length ? "Nothing matches." : "No episodes."}</p>`;
   $("#v-list").querySelectorAll("[data-req]").forEach(b => b.onclick = () => {
     const e = eps.find(x => x.pid === b.dataset.req); b.disabled = true; ask({ pid: e.pid, title: e.title, show: e.show });
   });
-  $("#mine").hidden = !mine.length;
-  $("#v-mine").innerHTML = mine.slice().reverse().map(r => row(r, actions(r.status === "done" ? r.job : null, r.status, r.pid))).join("");
 }
 async function ask(body) {
   $("#v-msg").innerHTML = "";
@@ -45,7 +49,6 @@ async function ask(body) {
 async function load() {
   try {
     const d = await (await fetch("/api/latest")).json(); eps = d.episodes || [];
-    $("#v-meta").textContent = `${eps.length} latest episodes`;
   } catch (e) { $("#v-meta").textContent = "Couldn't load the list"; }
   mine = await (await fetch("/api/requests")).json().catch(() => []);
   render();
