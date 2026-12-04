@@ -47,7 +47,7 @@ const canQueue = e => !(e.job && e.job.process === "done") && !(e.queued && e.qu
 
 function renderLatest() {
   const q = $("#lt-q").value.trim().toLowerCase(), hide = $("#lt-hide").checked, sort = $("#lt-sort").value;
-  let eps = latest.episodes.filter(e => (!hide || !e.job) && (!q || `${e.show} ${e.title} ${e.synopsis}`.toLowerCase().includes(q)));
+  let eps = latest.episodes.filter(e => (!hide || !(e.job && e.job.process === "done")) && (!q || `${e.show} ${e.title} ${e.synopsis}`.toLowerCase().includes(q)));
   if (sort === "exp") eps = [...eps].sort((a, b) => (a.days_left ?? 1e9) - (b.days_left ?? 1e9));
   list.innerHTML = eps.map(e => `<div class="lt-row" data-pid="${esc(e.pid)}">
       ${canQueue(e) ? `<label class="pick" title="Select to queue"><input type="checkbox" data-sel="${esc(e.pid)}" ${selected.has(e.pid) ? "checked" : ""}></label>` : `<span class="pick"></span>`}

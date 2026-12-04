@@ -12,13 +12,13 @@
   <div class="row lt-tools">
     <input type="text" id="lt-q" placeholder="Search show, title or artist…" style="flex:1;min-width:180px">
     <select id="lt-sort" style="width:auto"><option value="new">Newest first</option><option value="exp">Expiring soonest</option></select>
-    <label class="mut" style="white-space:nowrap"><input type="checkbox" id="lt-hide"> Hide ones I have</label>
+    <label class="mut" style="white-space:nowrap"><input type="checkbox" id="lt-hide" checked> Hide Available</label>
   </div>
   <div class="lt-list" id="lt-list"></div>
   <div id="lt-err"></div>
   <div class="row" style="margin-top:10px">
     <span class="mut" id="lt-count"></span><span class="spacer"></span>
-    <label class="mut"><input type="checkbox" id="lt-process"> then process with the default output</label>
+    <label class="mut"><input type="checkbox" id="lt-process" checked> Auto process with defaults</label>
     <button id="lt-queue" disabled>Queue selected</button>
   </div>
 </section>
@@ -73,7 +73,7 @@
   <div class="row" style="margin-top:16px"><span class="spacer"></span>
     <button id="del-cancel">Cancel</button><button class="primary danger-fill" id="del-ok">Delete</button></div>
 </dialog>
-<script src="{{ url_for('static', filename='home.js') }}?v=7"></script>
+<script src="{{ url_for('static', filename='home.js') }}?v=8"></script>
 {% else %}
 <section class="card" id="mine" hidden>
   <h2>Your Requests</h2>
