@@ -39,22 +39,25 @@ function haveBadge(e) {
     const label = e.job.process === "done" ? "saved" : e.job.audio === "ready" ? "downloaded" : "in library";
     return `<span class="badge have">✓ ${label}</span>`;
   }
-  return e.queued ? `<span class="badge queued">queued</span>` : "";
+  if (e.queued === "failed") return `<span class="badge exp-soon" title="See the queue below; tick it to try again">download failed</span>`;
+  return e.queued ? `<span class="badge queued">${e.queued === "waiting" ? "queued" : esc(e.queued)}</span>` : "";
 }
+// Saved episodes and ones already on their way can't be queued; failed or unfinished ones can.
+const canQueue = e => !(e.job && e.job.process === "done") && !(e.queued && e.queued !== "failed");
 
 function renderLatest() {
   const q = $("#lt-q").value.trim().toLowerCase(), hide = $("#lt-hide").checked, sort = $("#lt-sort").value;
   let eps = latest.episodes.filter(e => (!hide || !e.job) && (!q || `${e.show} ${e.title} ${e.synopsis}`.toLowerCase().includes(q)));
   if (sort === "exp") eps = [...eps].sort((a, b) => (a.days_left ?? 1e9) - (b.days_left ?? 1e9));
   list.innerHTML = eps.map(e => `<div class="lt-row" data-pid="${esc(e.pid)}">
-      <input type="checkbox" data-sel="${esc(e.pid)}" ${selected.has(e.pid) ? "checked" : ""} ${e.job || e.queued ? "disabled" : ""} title="Select to queue">
+      ${canQueue(e) ? `<label class="pick" title="Select to queue"><input type="checkbox" data-sel="${esc(e.pid)}" ${selected.has(e.pid) ? "checked" : ""}></label>` : `<span class="pick"></span>`}
       <img class="thumb" loading="lazy" src="${esc(e.image)}" alt="">
       <div class="lt-main"><b>${esc(e.show)}</b><div>${esc(e.title)}</div><div class="mut">${esc(e.synopsis)}</div></div>
       <div class="lt-side"><span class="mut">${esc(e.released)}${e.duration ? " · " + mins(e.duration) : ""}</span>${expiryBadge(e.days_left)}${haveBadge(e)}</div>
     </div>`).join("") || `<p class="mut" style="padding:12px">${latest.episodes.length ? "Nothing matches." : "No episodes yet."}</p>`;
   $("#lt-count").textContent = eps.length !== latest.episodes.length ? `Showing ${eps.length} of ${latest.episodes.length}` : "";
   list.querySelectorAll(".lt-row").forEach(row => row.onclick = ev => {
-    if (ev.target.matches("input")) return;
+    if (ev.target.closest(".pick")) return;
     const e = latest.episodes.find(x => x.pid === row.dataset.pid);
     list.querySelectorAll(".sel").forEach(r => r.classList.remove("sel")); row.classList.add("sel");
     const u = $("#url"); u.value = e.url; u.classList.add("flash"); setTimeout(() => u.classList.remove("flash"), 900);

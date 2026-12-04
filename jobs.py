@@ -480,6 +480,11 @@ def queue_add(items, process, by=""):
         queued = {q["pid"] for q in QUEUE}
         for it in items:
             pid = it.get("pid") or ""
+            failed = next((q for q in QUEUE if q["pid"] == pid and q["state"] == "failed"), None)
+            if failed:   # queueing a failed episode again retries it
+                failed.update(state="waiting", error=None, process=bool(process) or failed["process"])
+                added += 1
+                continue
             if not bbcparse.PID_RE.fullmatch(pid) or pid in queued:
                 continue
             QUEUE.append(dict(pid=pid, url=f"https://www.bbc.co.uk/sounds/play/{pid}",
