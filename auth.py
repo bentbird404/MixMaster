@@ -116,7 +116,13 @@ def init(app, job_done):
     def _ctx():
         admin = is_admin()
         return dict(user=g.get("user"), is_admin=admin, auth_on=ENABLED, csrf_token=csrf_token(),
-                    pending_users=sum(u.get("status") == "pending" for u in load_users().values()) if admin else 0)
+                    **(_waiting() if admin else dict(pending_users=0, unconfirmed_users=0)))
+
+
+def _waiting():
+    """Accounts the admin hasn't approved yet (confirmed, and still waiting on their email link)."""
+    st = [u.get("status") for u in load_users().values()]
+    return dict(pending_users=st.count("pending") + st.count("unconfirmed"), unconfirmed_users=st.count("unconfirmed"))
 
 
 def _deny(code, msg, login=False):
@@ -498,6 +504,11 @@ def signup():
                             f"{mailer.link('/confirm/' + tok, request.host_url)}\n\n"
                             "The link works for 2 days. Then the admin approves your account "
                             "and you'll get another email.\n\nIf this wasn't you, ignore this email.\n")
+                mailer.to_admin(f"Mixmaster: {name} signed up",
+                                f"{name} <{email}> signed up and needs your approval.\n"
+                                "They've been sent a link to confirm their email. You'll get another email when they do, "
+                                "or approve them now if you know them.\n\n"
+                                f"Users page:\n{mailer.link('/users', request.host_url)}\n")
                 done = email
     return render_template("signup.html", error=error, done=done, form=f if error else {})
 

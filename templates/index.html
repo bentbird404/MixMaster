@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block body %}
+{% if is_admin and pending_users %}<a class="card notice" href="/users">
+  <b>{{ pending_users }} user{{ '' if pending_users == 1 else 's' }} waiting for approval</b>
+  <span class="mut">{% if unconfirmed_users %}{{ unconfirmed_users }} {{ "hasn't" if unconfirmed_users == 1 else "haven't" }} confirmed their email yet. {% endif %}Review on the Users page →</span></a>{% endif %}
 <section class="card" id="library">
   <div class="card-head"><div><h2>Available Episodes</h2><div class="mut" id="lib-meta">{{ rows|length }} episode{{ '' if rows|length == 1 else 's' }}</div></div></div>
   <div class="row lt-tools">

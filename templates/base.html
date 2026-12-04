@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf_token }}">
 <title>{% block title %}Mixmaster{% endblock %}</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=13">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=14">
 <script>
 // Every POST from page scripts carries the session's CSRF token.
 (() => { const tok = document.querySelector('meta[name=csrf]').content, f = window.fetch;
