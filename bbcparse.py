@@ -38,7 +38,7 @@ class Mix:
 
     @property
     def album_title(self):
-        return f"({self.date}) {self.brand}"
+        return f"{self.brand} ({self.date})"
 
     @property
     def mp3_name(self):
@@ -137,9 +137,12 @@ def from_cue(mix, cue_text):
                 if key == "PERFORMER":
                     mix.artist = val
                 else:
-                    mt = re.match(r"\((\d{4}-\d{2}-\d{2})\)\s*(.*)", val)
+                    mt = re.fullmatch(r"(.*?)\s*\((\d{4}-\d{2}-\d{2})\)", val)       # "Show (date)"
+                    mo = re.fullmatch(r"\((\d{4}-\d{2}-\d{2})\)\s*(.*)", val)       # older "(date) Show"
                     if mt:
-                        mix.date, mix.brand = mt.groups()
+                        mix.brand, mix.date = mt.groups()
+                    elif mo:
+                        mix.date, mix.brand = mo.groups()
             else:
                 cur["performer" if key == "PERFORMER" else "title"] = val
         elif line.startswith("TRACK"):

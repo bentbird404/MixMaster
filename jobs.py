@@ -32,6 +32,17 @@ def save(job):
         os.replace(tmp, path)
 
 
+OLD_ALBUM = re.compile(r"\((\d{4}-\d{2}-\d{2})\) (.+)")
+
+
+def _new_album_name(job):
+    """Album names used to be "(date) Show"; they are now "Show (date)"."""
+    for m in (job["mix"], (job.get("orig") or {}).get("mix") or {}):
+        o = OLD_ALBUM.fullmatch(m.get("album") or "")
+        if o:
+            m["album"] = f"{o.group(2)} ({o.group(1)})"
+
+
 def load_all():
     os.makedirs(WORK, exist_ok=True)
     for jid in os.listdir(WORK):
@@ -45,6 +56,7 @@ def load_all():
             job["audio"].update(state="failed", error="Interrupted by a restart; download again")
         if job["process"]["state"] in ("waiting", "running"):
             job["process"].update(state="failed", error="Interrupted by a restart; press Go again")
+        _new_album_name(job)
         JOBS[jid] = job
         save(job)
 
