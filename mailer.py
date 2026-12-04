@@ -1,13 +1,14 @@
 """Email via SMTP, configured in the server's .env.
 
-SMTP_HOST, SMTP_PORT (587), SMTP_USER, SMTP_PASSWORD, SMTP_FROM,
+SMTP_HOST, SMTP_PORT (587), SMTP_USER, SMTP_PASSWORD, SMTP_FROM (an address, or
+"Name <address>"; with iCloud it can be any address on your custom domain),
 SMTP_SECURITY (starttls | ssl | none), MIXMASTER_ADMIN_EMAIL (who gets admin
 notices), MIXMASTER_PUBLIC_URL (base for links in emails, e.g. https://mixes.example.com).
 Mail is sent on a background thread; failures are logged, never raised.
 """
 import logging, os, smtplib, ssl, threading
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import formatdate, make_msgid, parseaddr
 
 LOG = logging.getLogger("mixmaster")
 HOST = os.environ.get("SMTP_HOST", "").strip()
@@ -32,7 +33,7 @@ def link(path, fallback_base=""):
 def _send(to, subject, body):
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = FROM, to, subject
-    msg["Date"], msg["Message-ID"] = formatdate(localtime=True), make_msgid(domain=FROM.split("@")[-1] or None)
+    msg["Date"], msg["Message-ID"] = formatdate(localtime=True), make_msgid(domain=parseaddr(FROM)[1].split("@")[-1] or None)
     msg.set_content(body)
     port = PORT or (465 if SECURITY == "ssl" else 587 if SECURITY == "starttls" else 25)
     ctx = ssl.create_default_context()
