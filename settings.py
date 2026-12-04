@@ -19,6 +19,8 @@ DEFAULTS = dict(
     default_mode="split",    # split | raw | both
     default_genre="Electronic",
     save_dir="",             # subfolder of the mixes folder; "" = the folder itself
+    latest_url="https://www.bbc.co.uk/sounds/category/music-danceandelectronica?sort=latest",
+    latest_pages="2",        # how many pages of that list to read
 )
 
 _cache = None
@@ -47,7 +49,15 @@ def update(values):
     s = dict(get())
     for k in DEFAULTS:
         if k in values:
-            s[k] = clean_subdir(values[k]) if k == "save_dir" else str(values[k]).strip()
+            v = str(values[k]).strip()
+            if k == "save_dir":
+                v = clean_subdir(v)
+            elif k == "latest_pages":
+                if not v.isdigit() or not 1 <= int(v) <= 5:
+                    raise ValueError("Pages to read should be 1 to 5")
+            elif k == "latest_url" and not re.match(r"https://www\.bbc\.co\.uk/sounds/", v):
+                raise ValueError("The latest list must be a https://www.bbc.co.uk/sounds/ page")
+            s[k] = v
     os.makedirs(os.path.dirname(PATH), exist_ok=True)
     with open(PATH, "w", encoding="utf-8") as f:
         json.dump(s, f, indent=1)

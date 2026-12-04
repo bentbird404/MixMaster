@@ -4,7 +4,8 @@
 <div class="row"><div>
 <h1 id="hdr-artist">{{ job.mix.artist }}</h1>
 <div class="mut"><span id="hdr-album">{{ job.mix.album }}</span> · <a href="{{ job.source.page_url }}" target="_blank" rel="noopener">BBC page</a></div>
-</div></div>
+</div><span class="spacer"></span>
+{% if job.audio.state == 'ready' %}<a class="btn" href="/job/{{ job.id }}/listen">▶ Listen and edit</a>{% endif %}</div>
 
 <!-- 1. Mix information -->
 <section class="card" id="mix">

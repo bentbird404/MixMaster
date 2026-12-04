@@ -397,3 +397,165 @@ def _process(job):
         _jlog(job, "process", f"Failed: {e}")
     finally:
         save(job)
+
+
+# ---------- library: one entry per episode ----------
+
+def find_by_pid(pid):
+    hits = [j for j in JOBS.values() if j["source"].get("episode_pid") == pid]
+    return max(hits, key=lambda j: j["created"]) if hits else None
+
+
+def library():
+    """Newest job per episode, newest first."""
+    best = {}
+    for j in JOBS.values():
+        pid = j["source"].get("episode_pid") or j["id"]
+        if pid not in best or j["created"] > best[pid]["created"]:
+            best[pid] = j
+    return sorted(best.values(), key=lambda j: j["created"], reverse=True)
+
+
+def delete(job, files=False):
+    """Remove a job (and, if asked, its saved output folder). Returns what was removed."""
+    removed = []
+    cancel(job)
+    for _ in range(20):
+        if job["id"] not in PROCS:
+            break
+        time.sleep(0.25)
+    queue_remove(job["id"])
+    shutil.rmtree(wdir(job["id"]), ignore_errors=True)
+    removed.append("working files")
+    out = job["process"].get("outdir")
+    if files and out and os.path.isdir(out):
+        root = os.path.realpath(settings.DATA)
+        real = os.path.realpath(out)
+        if real.startswith(root + os.sep) and real != root:
+            shutil.rmtree(real, ignore_errors=True)
+            removed.append(out)
+    JOBS.pop(job["id"], None)
+    LOG.info("job %s deleted (%s)", job["id"], ", ".join(removed))
+    return removed
+
+
+# ---------- queue: download (and optionally process) one after another ----------
+
+QFILE = os.path.join(settings.DATA, ".mixmaster", "queue.json")
+QUEUE = []        # [{"pid", "url", "title", "process", "job": id|None, "state", "error", "by"}]
+_qwake = threading.Event()
+ON_QUEUE_DONE = []   # callbacks(queue_item, job) after a queued episode finishes
+
+
+def _qsave():
+    os.makedirs(os.path.dirname(QFILE), exist_ok=True)
+    with open(QFILE + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(QUEUE, f)
+    os.replace(QFILE + ".tmp", QFILE)
+
+
+def queue_add(items, process, by=""):
+    """items: [{"pid", "url", "title"}]. Skips episodes already queued. by: who asked (shown in the queue)."""
+    added = 0
+    with _lock:
+        queued = {q["pid"] for q in QUEUE}
+        for it in items:
+            pid = it.get("pid") or ""
+            if not re.fullmatch(r"[a-z0-9]{8}", pid) or pid in queued:
+                continue
+            QUEUE.append(dict(pid=pid, url=f"https://www.bbc.co.uk/sounds/play/{pid}",
+                              title=str(it.get("title", ""))[:200], process=bool(process),
+                              job=None, state="waiting", error=None, by=by))
+            queued.add(pid)
+            added += 1
+        _qsave()
+    _qwake.set()
+    return added
+
+
+def queue_remove(key):
+    """key: episode pid or job id."""
+    with _lock:
+        QUEUE[:] = [q for q in QUEUE if q["pid"] != key and q.get("job") != key]
+        _qsave()
+
+
+def queue_view():
+    out = []
+    for q in QUEUE:
+        d = dict(q)
+        j = JOBS.get(q.get("job")) if q.get("job") else None
+        if j:
+            d["audio"] = j["audio"]["state"]
+            d["progress"] = j["audio"]["progress"]
+            d["process_state"] = j["process"]["state"]
+        out.append(d)
+    return out
+
+
+def _queue_worker():
+    while True:
+        _qwake.wait(5)
+        _qwake.clear()
+        while True:
+            q = next((x for x in QUEUE if x["state"] != "failed"), None)
+            if not q:
+                break
+            try:
+                q["state"] = "fetching page"
+                _qsave()
+                job = JOBS.get(q.get("job")) or find_by_pid(q["pid"])
+                if not job:
+                    mix = bbcparse.parse(bbcparse.fetch_page(q["url"], log=LOG.info))
+                    job = create(mix)
+                q["job"] = job["id"]
+                if job["audio"]["state"] != "ready":
+                    q["state"] = "downloading"
+                    _qsave()
+                    start_download(job)
+                    while job["audio"]["state"] == "downloading":
+                        time.sleep(2)
+                    if job["audio"]["state"] != "ready":
+                        raise RuntimeError(job["audio"].get("error") or job["audio"]["state"])
+                if q["process"] and job["process"]["state"] != "done":
+                    q["state"] = "processing"
+                    _qsave()
+                    start_process(job)
+                    while job["process"]["state"] in ("waiting", "running"):
+                        time.sleep(2)
+                    if job["process"]["state"] != "done":
+                        raise RuntimeError(job["process"].get("error") or job["process"]["state"])
+                LOG.info("queue: finished %s", q["pid"])
+                for cb in ON_QUEUE_DONE:
+                    try:
+                        cb(q, job)
+                    except Exception as e:
+                        LOG.info("queue: after-finish hook failed: %s", e)
+                with _lock:
+                    if q in QUEUE:
+                        QUEUE.remove(q)
+            except Exception as e:
+                LOG.info("queue: %s failed: %s", q["pid"], e)
+                q.update(state="failed", error=str(e))
+            _qsave()
+
+
+def start_queue():
+    try:
+        QUEUE[:] = json.load(open(QFILE, encoding="utf-8"))
+        for q in QUEUE:
+            if q["state"] != "failed":
+                q["state"] = "waiting"
+    except Exception:
+        pass
+    threading.Thread(target=_queue_worker, daemon=True).start()
+    _qwake.set()
+
+
+def queue_retry(pid):
+    with _lock:
+        for q in QUEUE:
+            if q["pid"] == pid and q["state"] == "failed":
+                q.update(state="waiting", error=None)
+        _qsave()
+    _qwake.set()

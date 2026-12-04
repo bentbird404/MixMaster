@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Listen · {{ job.mix.artist }} · Mixmaster{% endblock %}
+{% block body %}
+<div class="row"><div><h1>{{ job.mix.artist }}</h1><div class="mut">{{ job.mix.album }}{% if is_admin %} · <a href="/job/{{ job.id }}">details</a>{% endif %}</div></div>
+  <span class="spacer"></span>
+  {% if job.process.state == 'done' %}<a class="btn" href="/job/{{ job.id }}/zip">Download</a>{% endif %}</div>
+
+<section class="card np">
+  <img id="np-art" src="/job/{{ job.id }}/art.jpg" alt="Album art" onerror="this.style.visibility='hidden'">
+  <div>
+    <div class="np-no" id="np-no">Not playing</div>
+    <div class="np-artist" id="np-artist">&nbsp;</div>
+    <div class="np-title" id="np-title">&nbsp;</div>
+    <div class="np-bar"><div id="np-bar"></div></div>
+    <div class="row mut" style="font-size:13px;margin-top:3px"><span id="np-pos">0:00</span><span class="spacer"></span><span id="np-len"></span></div>
+    <audio id="audio" controls preload="metadata" src="/job/{{ job.id }}/audio"></audio>
+    <div class="row" style="margin-top:8px">
+      <button id="prev" title="Previous track">⏮ Prev</button><button id="back" title="Back 10 seconds">−10s</button>
+      <button id="fwd" title="Forward 10 seconds">+10s</button><button id="next" title="Next track">Next ⏭</button>
+      {% if is_admin %}<span class="spacer"></span><button id="add-here" title="Add a track starting at the current position">+ Track starts here</button>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Tracks <span class="mut" id="count"></span></h2>
+    {% if is_admin %}<div class="row"><button id="revert" class="danger">Revert to original</button></div>{% endif %}</div>
+  <div id="warn"></div>
+  <div class="tablewrap"><table class="ltable" id="table"></table></div>
+  {% if is_admin %}<p class="mut">Click a track to jump to it. ✎ edits a track in place; ⏱ sets its start to the player position. Saving updates the cue sheet and the player straight away.</p>
+  {% else %}<p class="mut">Click a track to jump to it.</p>{% endif %}
+</section>
+<script>const JOB_ID = {{ job.id|tojson }}, IS_ADMIN = {{ 'true' if is_admin else 'false' }};</script>
+<script src="{{ url_for('static', filename='listen.js') }}?v=4"></script>
+{% endblock %}

@@ -1,16 +1,27 @@
 """Mixmaster web app: BBC Sounds mix -> tagged raw file and/or split tracks."""
 import io, logging, os, re, sys, zipfile
 
-from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
-import bbcparse, jobs, settings
+import auth, auto, bbcparse, catalog, jobs, mailer, requests_store, settings
 
 ALLOW_FETCH = os.environ.get("MIXMASTER_ALLOW_FETCH", "1") == "1"
 app = Flask(__name__)
+app.jinja_env.filters["hostpath"] = settings.host_path
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB uploads
 jobs.load_all()
+jobs.start_queue()
+
+
+def _done(jid):
+    j = jobs.get(jid or "")
+    return bool(j and j["process"]["state"] == "done")
+
+
+auth.init(app, _done)
+auto.start()
 
 MIX_FIELDS = ("album", "artist", "year", "genre", "comments")
 
@@ -21,6 +32,8 @@ def _job(jid):
 
 def _view(job):
     """Job JSON for the browser, plus computed fields."""
+    if not auth.is_admin():   # viewers get what the listen page needs
+        return dict(id=job["id"], mix=job["mix"], tracks=job["tracks"], duration=jobs.duration(job))
     d = dict(job)
     d["duration"] = jobs.duration(job)
     d["cue"] = jobs.cue_text(job)
@@ -34,7 +47,10 @@ def _view(job):
 
 @app.get("/")
 def index():
-    return render_template("index.html", jobs=jobs.recent(), allow_fetch=ALLOW_FETCH)
+    lib = jobs.library()
+    if not auth.is_admin():
+        lib = [j for j in lib if j["process"]["state"] == "done"]
+    return render_template("index.html", jobs=lib, allow_fetch=ALLOW_FETCH)
 
 
 @app.post("/new")
@@ -47,13 +63,16 @@ def new():
         elif url and ALLOW_FETCH:
             html = bbcparse.fetch_page(url)
         else:
-            return render_template("index.html", jobs=jobs.recent(), allow_fetch=ALLOW_FETCH,
+            return render_template("index.html", jobs=jobs.library(), allow_fetch=ALLOW_FETCH,
                                    error="Upload the saved BBC Sounds page or paste its link."), 400
         mix = bbcparse.parse(html)
     except Exception as e:
-        return render_template("index.html", jobs=jobs.recent(), allow_fetch=ALLOW_FETCH,
+        return render_template("index.html", jobs=jobs.library(), allow_fetch=ALLOW_FETCH,
                                error=f"Couldn't read that page: {e}"), 400
     a = request.files.get("audio")
+    existing = jobs.find_by_pid(mix.episode_pid)
+    if existing:   # one version per episode: open the one we have
+        return redirect(url_for("job_page", jid=existing["id"], existing=1))
     job = jobs.create(mix, (a.filename, a) if a and a.filename else None)
     return redirect(url_for("job_page", jid=job["id"]))
 
@@ -62,6 +81,14 @@ def new():
 def job_page(jid):
     job = _job(jid)
     return render_template("job.html", job=job, settings=settings.get())
+
+
+@app.get("/job/<jid>/listen")
+def listen_page(jid):
+    job = _job(jid)
+    if job["audio"]["state"] != "ready":
+        return redirect(url_for("job_page", jid=jid))
+    return render_template("listen.html", job=job)
 
 
 @app.get("/job/<jid>/process")
@@ -84,8 +111,102 @@ def settings_page():
             saved = True
         except ValueError as e:
             error = str(e)
-    return render_template("settings.html", s=settings.get(), saved=saved, error=error,
-                           host_dir=settings.HOST_DIR, deploy_dir=settings.DEPLOY_DIR)
+    return _settings(saved=saved, error=error)
+
+
+def _settings(**kw):
+    return render_template("settings.html", s=settings.get(), host_dir=settings.HOST_DIR,
+                           deploy_dir=settings.DEPLOY_DIR, auto=auto.load(), next_auto=auto.next_run(),
+                           tz=os.environ.get("TZ") or "UTC", **kw)
+
+
+@app.route("/users", methods=["GET", "POST"])
+def users_page():
+    msg = err = None
+    if request.method == "POST":
+        f, name = request.form, request.form.get("username", "").strip()
+        try:
+            act = f.get("action")
+            if act == "approve":
+                auth.approve(name); msg = f"Approved {name}"
+            elif act == "disable":
+                auth.disable(name); msg = f"Turned off {name}"
+            elif act == "delete":
+                auth.delete_user(name); msg = f"Removed {name}"
+            elif act == "password":
+                auth.set_password(name, f.get("password", "")); msg = f"Changed {name}'s password"
+            elif act == "add":
+                auth.add_user(name, f.get("email", "").strip(), f.get("password", "")); msg = f"Added {name}"
+        except ValueError as e:
+            err = str(e)
+    users = sorted(auth.load_users().items(), key=lambda kv: ({"pending": 0, "unconfirmed": 1, "active": 2}.get(kv[1].get("status"), 3), kv[0].lower()))
+    return render_template("users.html", users=users, msg=msg, error=err, admin_user=auth.ADMIN_USER,
+                           mail_ok=mailer.configured(), admin_email=mailer.ADMIN_EMAIL,
+                           signup_on=auth.SIGNUP), (400 if err else 200)
+
+
+@app.post("/settings/auto")
+def settings_auto():
+    f = request.form
+    try:
+        act = f.get("action")
+        if act == "add":
+            auto.add_show(f.get("show", ""), f.get("brand", ""))
+        elif act == "remove":
+            auto.remove_show(f.get("show", ""))
+        elif act == "time":
+            auto.set_time(f.get("time", ""))
+        elif act == "run":
+            return _settings(auto_msg=auto.run())
+        return redirect(url_for("settings_page") + "#auto")
+    except ValueError as e:
+        return _settings(auto_error=str(e)), 400
+
+
+@app.get("/api/shows")
+def api_shows():
+    """Show names (and BBC brand ids) from the latest list, for the auto-download picker."""
+    seen = {}
+    for e in (catalog.load_cache() or {}).get("episodes", []):
+        seen.setdefault(e["show"], e.get("brand", ""))
+    return jsonify(sorted(([k, v] for k, v in seen.items() if k), key=lambda x: x[0].lower()))
+
+
+@app.get("/api/requests")
+def api_requests():
+    if auth.is_admin():
+        return jsonify(requests_store.all_())
+    me = g.user
+    return jsonify([dict(r, users=[me]) for r in requests_store.for_user(me)])
+
+
+@app.post("/api/requests")
+def api_request_add():
+    b = request.get_json(force=True)
+    pid = b.get("pid") or requests_store.pid_from(b.get("url"))
+    if pid and not re.fullmatch(r"[a-z][a-z0-9]{7}", pid):
+        pid = None
+    if not auth.is_admin() and len([r for r in requests_store.for_user(g.user) if r["status"] == "pending"]) >= 10:
+        return jsonify(error="You have 10 requests waiting already"), 429
+    title, show = b.get("title", ""), b.get("show", "")
+    if pid and not title:   # a pasted link: name it from the latest list if it's there
+        e = next((e for e in (catalog.load_cache() or {}).get("episodes", []) if e["pid"] == pid), None)
+        title, show = (e["title"], e["show"]) if e else ("", "")
+    try:
+        r, msg = requests_store.add(g.user or "admin", pid, title, show)
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(ok=True, message=msg)
+
+
+@app.post("/api/requests/<rid>")
+def api_request_decide(rid):
+    b = request.get_json(force=True)
+    if b.get("action") == "remove":
+        requests_store.remove(rid)
+    else:
+        requests_store.decide(rid, b.get("action") == "approve", b.get("note", ""))
+    return jsonify(requests_store.all_())
 
 
 @app.get("/healthz")
@@ -230,6 +351,80 @@ def api_go(jid):
     job = _job(jid)
     jobs.start_process(job)
     return jsonify(_view(job))
+
+
+@app.post("/api/job/<jid>/delete")
+def api_delete(jid):
+    job = _job(jid)
+    removed = jobs.delete(job, files=bool(request.get_json(force=True).get("files")))
+    return jsonify(ok=True, removed=removed)
+
+
+@app.get("/api/library")
+def api_library():
+    return jsonify([_summary(j) for j in jobs.library()])
+
+
+def _summary(j):
+    return dict(id=j["id"], pid=j["source"].get("episode_pid"), artist=j["mix"]["artist"],
+                album=j["mix"]["album"], audio=j["audio"]["state"], process=j["process"]["state"],
+                has_art=bool(jobs.art_path(j)), image=j["source"].get("image_url"),
+                created=j["created"])
+
+
+@app.get("/api/latest")
+def api_latest():
+    data = dict(catalog.fetch(force=request.args.get("refresh") == "1" and auth.is_admin()))
+    have = {j["source"].get("episode_pid"): j for j in jobs.library()}
+    queued = {q["pid"]: q["state"] for q in jobs.QUEUE}
+    eps = []
+    for e in data.get("episodes", []):
+        e = dict(e, days_left=catalog.days_left(e.get("expires")))
+        j = have.get(e["pid"])
+        if j:
+            e["job"] = dict(id=j["id"], audio=j["audio"]["state"], process=j["process"]["state"])
+        if e["pid"] in queued:
+            e["queued"] = queued[e["pid"]]
+        eps.append(e)
+    if not auth.is_admin():
+        mine = {r["pid"]: r["status"] for r in requests_store.for_user(g.user)}
+        eps = [dict(pid=e["pid"], show=e["show"], title=e["title"], synopsis=e["synopsis"], image=e["image"],
+                    released=e["released"], duration=e["duration"], days_left=e["days_left"],
+                    have=bool(e.get("job") and e["job"]["process"] == "done"), requested=mine.get(e["pid"]))
+               for e in eps]
+        data = dict(fetched=data.get("fetched"), errors=[])
+    data["episodes"] = eps
+    return jsonify(data)
+
+
+@app.get("/api/queue")
+def api_queue():
+    return jsonify(jobs.queue_view())
+
+
+@app.post("/api/queue")
+def api_queue_add():
+    body = request.get_json(force=True)
+    n = jobs.queue_add(body.get("items") or [], body.get("process"))
+    return jsonify(added=n, queue=jobs.queue_view())
+
+
+@app.post("/api/queue/remove")
+def api_queue_remove():
+    key = request.get_json(force=True).get("key", "")
+    for q in list(jobs.QUEUE):
+        if q["pid"] == key and q.get("job") and q["state"] == "downloading":
+            j = jobs.get(q["job"])
+            if j:
+                jobs.cancel(j)
+    jobs.queue_remove(key)
+    return jsonify(jobs.queue_view())
+
+
+@app.post("/api/queue/retry")
+def api_queue_retry():
+    jobs.queue_retry(request.get_json(force=True).get("pid", ""))
+    return jsonify(jobs.queue_view())
 
 
 @app.get("/api/vpn")

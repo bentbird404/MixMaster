@@ -23,7 +23,7 @@ mkdir -p ~/mixmaster && cd ~/mixmaster
 git clone https://github.com/<you>/MixMaster.git src
 cp src/compose.yaml .
 cp src/.env.example .env && chmod 600 .env
-nano .env                      # HOST_IP, LAN_SUBNET, MIXES_DIR, PUID/PGID, TZ, GLUETUN_API_KEY
+nano .env                      # HOST_IP, LAN_SUBNET, MIXES_DIR, PUID/PGID, TZ, GLUETUN_API_KEY, admin login, email
 sh src/deploy/install.sh       # control folder, VPN key, restart helper (systemd)
 docker compose up -d --build
 ```
@@ -49,11 +49,46 @@ Compare `src/compose.yaml` and `src/.env.example` with your copies when they cha
 - Jobs (edits, downloaded audio) persist in `MIXES_DIR/.work/<id>/`; app settings in
   `MIXES_DIR/.mixmaster/settings.json`.
 
+## Logins
+- **Admin** (`MIXMASTER_ADMIN_USER` / `MIXMASTER_ADMIN_PASSWORD` in `.env`) can do everything.
+  The first login sets up an authenticator app (scan a QR code); every login after that asks
+  for a 6-digit code. Lost the phone? Delete `MIXES_DIR/.mixmaster/admin_totp.json` and log in
+  again to set it up afresh.
+- **Users** can only list finished mixes, listen to them, download their zip, and request
+  episodes. They sign up at `/signup`, confirm their email, and then the admin approves them
+  on the **Users** page (the admin gets an email). The admin can also add users directly, turn
+  them off, reset passwords and remove them. `MIXMASTER_SIGNUP=off` hides signup.
+- **Requests:** users pick an episode from the latest list (or paste a link). The admin is
+  emailed, approves or declines on the home page, and approved episodes are queued and split.
+  The user gets an email with a link when it's ready.
+- **Auto-download** (Settings): choose shows; every day at 05:00 (or the time you set, in `TZ`)
+  new episodes of those shows are queued and split, and the admin gets an email.
+- Login attempts are limited to 5 per 15 minutes per IP and per account. Passwords are stored
+  hashed (`MIXES_DIR/.mixmaster/users.json`). Every change needs a CSRF token.
+
+## Email
+Set the `SMTP_*` values and `MIXMASTER_ADMIN_EMAIL` in `.env`. The app's traffic goes out
+through the VPN, so use port 587 or 465 (many VPNs block port 25). Without email, signups
+can't be confirmed; the admin can still add users on the Users page.
+
+## Internet access with Cloudflare Tunnel
+No ports are opened on your router; Cloudflare connects out to it.
+1. In Cloudflare (Zero Trust → Networks → Tunnels) create a tunnel, choose Docker, and copy
+   its token into `.env` as `TUNNEL_TOKEN`.
+2. Add a public hostname, e.g. `mixes.example.com`, service `HTTP`, URL `HOST_IP:WEB_PORT`.
+3. In `.env` set `MIXMASTER_PUBLIC_URL=https://mixes.example.com`, `MIXMASTER_TRUST_PROXY=1`,
+   a strong `MIXMASTER_ADMIN_PASSWORD` and the email settings.
+4. `docker compose --profile tunnel up -d`, then open the https address and log in as admin
+   to set up the authenticator.
+`MIXMASTER_SECURE_COOKIES=1` keeps the login cookie to https only; then also use the https
+address at home instead of `http://HOST_IP:WEB_PORT`. Optionally put Cloudflare Access in front
+of the admin pages for one more layer.
+
 ## Security
-The app has no login. Keep it on your LAN; anyone who can open it can change the VPN key and
-restart the containers. If you expose it, put authentication in a reverse proxy in front.
-`.env` and `control/` hold secrets: keep them out of git (see `.gitignore`).
+Keep `.env` and `control/` out of git (see `.gitignore`); they hold secrets. Only the admin
+can see Settings, the VPN key and the Users page. `MIXMASTER_AUTH=off` turns logins off: use
+it for local development only, never on a server people can reach.
 
 ## Development
-`pip install -r requirements.txt`, then `MIXMASTER_DATA=./data MIXMASTER_CONTROL=./control python app.py`.
+`pip install -r requirements.txt`, then `MIXMASTER_AUTH=off MIXMASTER_DATA=./data MIXMASTER_CONTROL=./control python app.py`.
 Needs ffmpeg. Built with Flask, ffmpeg and mutagen.
