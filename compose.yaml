@@ -46,7 +46,22 @@ services:
       - GLUETUN_API_KEY=${GLUETUN_API_KEY}
       - MIXES_HOST_DIR=${MIXES_DIR}             # shown in the UI so paths make sense
       - DEPLOY_DIR=${DEPLOY_DIR:-}
+      - MIXMASTER_ADMIN_USER=${MIXMASTER_ADMIN_USER:-admin}
+      - MIXMASTER_ADMIN_PASSWORD=${MIXMASTER_ADMIN_PASSWORD:-}
+      - MIXMASTER_SECRET_KEY=${MIXMASTER_SECRET_KEY:-}
+      - MIXMASTER_SIGNUP=${MIXMASTER_SIGNUP:-on}
+      - MIXMASTER_PUBLIC_URL=${MIXMASTER_PUBLIC_URL:-}
+      - MIXMASTER_TRUST_PROXY=${MIXMASTER_TRUST_PROXY:-0}
+      - MIXMASTER_SECURE_COOKIES=${MIXMASTER_SECURE_COOKIES:-0}
+      - MIXMASTER_ADMIN_EMAIL=${MIXMASTER_ADMIN_EMAIL:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURITY=${SMTP_SECURITY:-starttls}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM=${SMTP_FROM:-}
     volumes:
       - ${MIXES_DIR}:/data/mixes
       - ./control:/control                      # VPN settings + restart requests (see deploy/)
     restart: unless-stopped
+

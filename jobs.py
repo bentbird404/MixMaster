@@ -32,6 +32,17 @@ def save(job):
         os.replace(tmp, path)
 
 
+OLD_ALBUM = re.compile(r"\((\d{4}-\d{2}-\d{2})\) (.+)")
+
+
+def _new_album_name(job):
+    """Album names used to be "(date) Show"; they are now "Show (date)"."""
+    for m in (job["mix"], (job.get("orig") or {}).get("mix") or {}):
+        o = OLD_ALBUM.fullmatch(m.get("album") or "")
+        if o:
+            m["album"] = f"{o.group(2)} ({o.group(1)})"
+
+
 def load_all():
     os.makedirs(WORK, exist_ok=True)
     for jid in os.listdir(WORK):
@@ -45,6 +56,7 @@ def load_all():
             job["audio"].update(state="failed", error="Interrupted by a restart; download again")
         if job["process"]["state"] in ("waiting", "running"):
             job["process"].update(state="failed", error="Interrupted by a restart; press Go again")
+        _new_album_name(job)
         JOBS[jid] = job
         save(job)
 
@@ -397,3 +409,221 @@ def _process(job):
         _jlog(job, "process", f"Failed: {e}")
     finally:
         save(job)
+
+
+# ---------- library: one entry per episode ----------
+
+def modified(job):
+    """True if the mix info, tracks or art were changed from what BBC gave."""
+    o = job.get("orig") or {}
+    return bool(job["art"].get("custom") or job["mix"] != o.get("mix", job["mix"])
+                or job["tracks"] != o.get("tracks", job["tracks"]))
+
+
+def _rank(j):
+    """A finished copy of an episode beats a newer unfinished one."""
+    return j["process"]["state"] == "done", j["created"]
+
+
+def find_by_pid(pid):
+    hits = [j for j in JOBS.values() if j["source"].get("episode_pid") == pid]
+    return max(hits, key=_rank) if hits else None
+
+
+def library():
+    """One job per episode (the finished one if there is one), newest first."""
+    best = {}
+    for j in JOBS.values():
+        pid = j["source"].get("episode_pid") or j["id"]
+        if pid not in best or _rank(j) > _rank(best[pid]):
+            best[pid] = j
+    return sorted(best.values(), key=lambda j: j["created"], reverse=True)
+
+
+def delete(job, files=False):
+    """Remove a job (and, if asked, its saved output folder). Returns what was removed."""
+    removed = []
+    cancel(job)
+    for _ in range(20):
+        if job["id"] not in PROCS:
+            break
+        time.sleep(0.25)
+    queue_remove(job["id"])
+    shutil.rmtree(wdir(job["id"]), ignore_errors=True)
+    removed.append("working files")
+    out = job["process"].get("outdir")
+    if files and out and os.path.isdir(out):
+        root = os.path.realpath(settings.DATA)
+        real = os.path.realpath(out)
+        if real.startswith(root + os.sep) and real != root:
+            shutil.rmtree(real, ignore_errors=True)
+            removed.append(out)
+    JOBS.pop(job["id"], None)
+    LOG.info("job %s deleted (%s)", job["id"], ", ".join(removed))
+    return removed
+
+
+# ---------- queue: download (and optionally process) one after another ----------
+
+QFILE = os.path.join(settings.DATA, ".mixmaster", "queue.json")
+QUEUE = []        # [{"pid", "url", "title", "process", "job": id|None, "state", "error", "by"}]
+_qwake = threading.Event()
+ON_QUEUE_DONE = []   # callbacks(queue_item, job) after a queued episode finishes
+
+
+_qsave_lock = threading.Lock()
+
+
+def _qsave():
+    # the worker and web requests both save; one at a time, or they trip over the same temp file
+    with _qsave_lock:
+        os.makedirs(os.path.dirname(QFILE), exist_ok=True)
+        with open(QFILE + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(list(QUEUE), f)
+        os.replace(QFILE + ".tmp", QFILE)
+
+
+def queue_add(items, process, by=""):
+    """items: [{"pid", "url", "title"}]. Skips episodes already queued. by: who asked (shown in the queue)."""
+    added = 0
+    with _lock:
+        queued = {q["pid"] for q in QUEUE}
+        for it in items:
+            pid = it.get("pid") or ""
+            failed = next((q for q in QUEUE if q["pid"] == pid and q["state"] == "failed"), None)
+            if failed:   # queueing a failed episode again retries it
+                failed.update(state="waiting", error=None, process=bool(process) or failed["process"])
+                added += 1
+                continue
+            if not bbcparse.PID_RE.fullmatch(pid) or pid in queued:
+                continue
+            QUEUE.append(dict(pid=pid, url=f"https://www.bbc.co.uk/sounds/play/{pid}",
+                              title=str(it.get("title", ""))[:200], process=bool(process),
+                              job=None, state="waiting", error=None, by=by))
+            queued.add(pid)
+            added += 1
+        _qsave()
+    _qwake.set()
+    return added
+
+
+def queue_remove(key):
+    """key: episode pid or job id."""
+    with _lock:
+        QUEUE[:] = [q for q in QUEUE if q["pid"] != key and q.get("job") != key]
+        _qsave()
+
+
+def queue_view():
+    out = []
+    for q in QUEUE:
+        d = dict(q)
+        j = JOBS.get(q.get("job")) if q.get("job") else None
+        if j:
+            d["audio"] = j["audio"]["state"]
+            d["progress"] = j["audio"]["progress"]
+            d["process_state"] = j["process"]["state"]
+        out.append(d)
+    return out
+
+
+def _queue_worker():
+    while True:
+        try:
+            _queue_pass()
+        except Exception:   # never let the worker die (e.g. the NAS not ready right after a restart)
+            LOG.exception("queue: worker error; carrying on")
+            time.sleep(10)
+
+
+def _queue_pass():
+    _qwake.wait(5)
+    _qwake.clear()
+    while True:
+        q = next((x for x in QUEUE if x["state"] != "failed"), None)
+        if not q:
+            break
+        try:
+            q["state"] = "fetching page"
+            _qsave()
+            job = JOBS.get(q.get("job")) or find_by_pid(q["pid"])
+            if not job:
+                mix = bbcparse.parse(bbcparse.fetch_page(q["url"], log=LOG.info))
+                job = create(mix)
+            q["job"] = job["id"]
+            if job["audio"]["state"] != "ready":
+                q["state"] = "downloading"
+                _qsave()
+                start_download(job)
+                while job["audio"]["state"] == "downloading":
+                    time.sleep(2)
+                if job["audio"]["state"] != "ready":
+                    raise RuntimeError(job["audio"].get("error") or job["audio"]["state"])
+            if q["process"] and job["process"]["state"] != "done":
+                q["state"] = "processing"
+                _qsave()
+                start_process(job)
+                while job["process"]["state"] in ("waiting", "running"):
+                    time.sleep(2)
+                if job["process"]["state"] != "done":
+                    raise RuntimeError(job["process"].get("error") or job["process"]["state"])
+            LOG.info("queue: finished %s", q["pid"])
+            for cb in ON_QUEUE_DONE:
+                try:
+                    cb(q, job)
+                except Exception as e:
+                    LOG.info("queue: after-finish hook failed: %s", e)
+            with _lock:
+                if q in QUEUE:
+                    QUEUE.remove(q)
+        except Exception as e:
+            LOG.info("queue: %s failed: %s", q["pid"], e)
+            q.update(state="failed", error=str(e))
+        _qsave()
+
+
+def start_queue():
+    try:
+        QUEUE[:] = json.load(open(QFILE, encoding="utf-8"))
+        for q in QUEUE:
+            if q["state"] != "failed":
+                q["state"] = "waiting"
+    except Exception:
+        pass
+    _start_worker()
+
+
+_qthread = None
+
+
+def _start_worker():
+    global _qthread
+    if _qthread is None or not _qthread.is_alive():
+        if _qthread is not None:
+            LOG.info("queue: worker had stopped; starting it again")
+        _qthread = threading.Thread(target=_queue_worker, daemon=True, name="queue")
+        _qthread.start()
+    _qwake.set()
+
+
+def queue_kick():
+    """The Start button: retry failed items and make sure the worker is running."""
+    with _lock:
+        for q in QUEUE:
+            if q["state"] == "failed":
+                q.update(state="waiting", error=None)
+        _qsave()
+    _start_worker()
+
+
+def queue_running():
+    return _qthread is not None and _qthread.is_alive()
+
+
+def queue_retry(pid):
+    with _lock:
+        for q in QUEUE:
+            if q["pid"] == pid and q["state"] == "failed":
+                q.update(state="waiting", error=None)
+        _qsave()
+    _qwake.set()
