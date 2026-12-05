@@ -118,3 +118,25 @@ def days_left(expires):
         return (dt - datetime.now(timezone.utc)).total_seconds() / 86400
     except ValueError:
         return None
+
+
+# ---------- episodes the admin hid from the request list ----------
+HIDDEN = os.path.join(settings.DATA, ".mixmaster", "hidden.json")
+
+
+def hidden():
+    try:
+        return set(json.load(open(HIDDEN, encoding="utf-8")))
+    except Exception:
+        return set()
+
+
+def set_hidden(pids, hide):
+    h = hidden()
+    pids = {p for p in pids if bbcparse.PID_RE.fullmatch(str(p))}
+    h = (h | pids) if hide else (h - pids)
+    os.makedirs(os.path.dirname(HIDDEN), exist_ok=True)
+    with open(HIDDEN + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(sorted(h)[-5000:], f)
+    os.replace(HIDDEN + ".tmp", HIDDEN)
+    return h

@@ -263,6 +263,8 @@ def api_request_add():
     if not pid:
         return jsonify(error="Use a BBC Sounds episode link like https://www.bbc.co.uk/sounds/play/m0034bt8"), 400
     if not auth.is_admin():
+        if pid in catalog.hidden():
+            return jsonify(error="That episode isn't available to request"), 400
         if len([r for r in requests_store.for_user(g.user) if r["status"] == "pending"]) >= 10:
             return jsonify(error="You have 10 requests waiting already"), 429
         if not requests_store.allowed(g.user):
@@ -486,6 +488,7 @@ def api_latest():
     data = dict(catalog.fetch(force=request.args.get("refresh") == "1" and auth.is_admin()))
     have = {j["source"].get("episode_pid"): j for j in jobs.library()}
     queued = {q["pid"]: q["state"] for q in jobs.QUEUE}
+    hide = catalog.hidden()
     eps = []
     for e in data.get("episodes", []):
         e = dict(e, days_left=catalog.days_left(e.get("expires")))
@@ -494,8 +497,10 @@ def api_latest():
             e["job"] = dict(id=j["id"], audio=j["audio"]["state"], process=j["process"]["state"])
         if e["pid"] in queued:
             e["queued"] = queued[e["pid"]]
+        e["hidden"] = e["pid"] in hide
         eps.append(e)
     if not auth.is_admin():
+        eps = [e for e in eps if not e["hidden"]]
         mine = {r["pid"]: r["status"] for r in requests_store.for_user(g.user)}
         eps = [dict(pid=e["pid"], show=e["show"], title=e["title"], synopsis=e["synopsis"], image=e["image"],
                     released=e["released"], airs=e.get("airs", ""), duration=e["duration"], days_left=e["days_left"],
@@ -505,6 +510,13 @@ def api_latest():
         data = dict(fetched=data.get("fetched"), errors=[])
     data["episodes"] = eps
     return jsonify(data)
+
+
+@app.post("/api/latest/hide")
+def api_latest_hide():
+    b = request.get_json(force=True)
+    catalog.set_hidden(b.get("pids") or [], bool(b.get("hide")))
+    return jsonify(ok=True)
 
 
 @app.get("/api/queue")

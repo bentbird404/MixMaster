@@ -176,3 +176,4 @@ details.inline summary::-webkit-details-marker{display:none}
 #lib .lib-row[hidden],#lib-none[hidden]{display:none}
 .card.notice{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:var(--fg);border-color:var(--acc);background:var(--acc2)}
 .card.notice:hover{border-color:var(--fg)}
+.lt-row.hid{opacity:.55}

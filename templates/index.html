@@ -65,6 +65,7 @@
   <div class="row" style="margin-top:10px">
     <span class="mut" id="lt-count"></span><span class="spacer"></span>
     <label class="mut"><input type="checkbox" id="lt-process" checked> Auto process with defaults</label>
+    <button id="lt-hidebtn" disabled>Hide</button>
     <button id="lt-queue" disabled>Queue selected</button>
   </div>
 </section>
@@ -104,7 +105,7 @@
   <div class="row" style="margin-top:16px"><span class="spacer"></span>
     <button id="del-cancel">Cancel</button><button class="primary danger-fill" id="del-ok">Delete</button></div>
 </dialog>
-<script src="{{ url_for('static', filename='home.js') }}?v=12"></script>
+<script src="{{ url_for('static', filename='home.js') }}?v=13"></script>
 {% else %}
 <section class="card" id="ask">
   <div class="card-head"><div><h2>Request an Episode</h2><div class="mut" id="v-meta">Loading the latest episodes…</div></div></div>

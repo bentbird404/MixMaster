@@ -45,29 +45,42 @@ function haveBadge(e) {
 }
 // Saved episodes and ones already on their way can't be queued; failed or unfinished ones can.
 const canQueue = e => !(e.job && e.job.process === "done") && !(e.queued && e.queued !== "failed");
+const canPick = e => canQueue(e) || e.hidden;   // hidden ones can always be picked, to unhide them
 
 function renderLatest() {
   const q = $("#lt-q").value.trim().toLowerCase(), hide = $("#lt-hide").checked, sort = $("#lt-sort").value;
   let eps = latest.episodes.filter(e => (!hide || !(e.job && e.job.process === "done")) && (!q || `${e.show} ${e.title} ${e.synopsis}`.toLowerCase().includes(q)));
   if (sort === "exp") eps = [...eps].sort((a, b) => (a.days_left ?? 1e9) - (b.days_left ?? 1e9));
-  list.innerHTML = eps.map(e => `<div class="lt-row" data-pid="${esc(e.pid)}">
-      ${canQueue(e) ? `<label class="pick" title="Select to queue"><input type="checkbox" data-sel="${esc(e.pid)}" ${selected.has(e.pid) ? "checked" : ""}></label>` : `<span class="pick"></span>`}
+  list.innerHTML = eps.map(e => `<div class="lt-row${e.hidden ? " hid" : ""}" data-pid="${esc(e.pid)}">
+      ${canPick(e) ? `<label class="pick" title="Select to queue or hide"><input type="checkbox" data-sel="${esc(e.pid)}" ${selected.has(e.pid) ? "checked" : ""}></label>` : `<span class="pick"></span>`}
       <img class="thumb" loading="lazy" src="${esc(e.image)}" alt="">
       <div class="lt-main"><b>${esc(e.show)}</b><div>${esc(e.title)}</div><div class="mut">${esc(e.synopsis)}</div></div>
-      <div class="lt-side"><span class="mut">${esc(e.released)}${airs(e)}${e.duration ? " · " + mins(e.duration) : ""}</span>${expiryBadge(e.days_left)}${haveBadge(e)}</div>
+      <div class="lt-side"><span class="mut">${esc(e.released)}${airs(e)}${e.duration ? " · " + mins(e.duration) : ""}</span>${expiryBadge(e.days_left)}${haveBadge(e)}${e.hidden ? `<span class="badge" title="Users can't see or request it">hidden</span>` : ""}</div>
     </div>`).join("") || `<p class="mut" style="padding:12px">${latest.episodes.length ? "Nothing matches." : "No episodes yet."}</p>`;
   $("#lt-count").textContent = eps.length !== latest.episodes.length ? `Showing ${eps.length} of ${latest.episodes.length}` : "";
   list.querySelectorAll("[data-sel]").forEach(cb => cb.onchange = () => { cb.checked ? selected.add(cb.dataset.sel) : selected.delete(cb.dataset.sel); updateQueueBtn(); });
   updateQueueBtn();
 }
-function updateQueueBtn() { const b = $("#lt-queue"); if (!b) return; b.disabled = !selected.size; b.textContent = selected.size ? `Queue ${selected.size} selected` : "Queue selected"; }
+const picked = () => latest.episodes.filter(e => selected.has(e.pid));
+function updateQueueBtn() {
+  const b = $("#lt-queue"), h = $("#lt-hidebtn"); if (!b) return;
+  const sel = picked(), q = sel.filter(canQueue).length, unhide = sel.length && sel.every(e => e.hidden);
+  b.disabled = !q; b.textContent = q ? `Queue ${q} selected` : "Queue selected";
+  h.disabled = !sel.length; h.textContent = unhide ? `Unhide ${sel.length}` : sel.length ? `Hide ${sel.length}` : "Hide";
+  h.title = unhide ? "Let users see and request these again" : "Hide from users' Request an Episode list";
+}
 
 if (list) {
   $("#lt-q").oninput = renderLatest; $("#lt-sort").onchange = renderLatest; $("#lt-hide").onchange = renderLatest;
   $("#lt-refresh").onclick = () => loadLatest(true);
   $("#lt-queue").onclick = async () => {
-    const items = latest.episodes.filter(e => selected.has(e.pid)).map(e => ({ pid: e.pid, title: `${e.show}: ${e.title}` }));
+    const items = picked().filter(canQueue).map(e => ({ pid: e.pid, title: `${e.show}: ${e.title}` }));
     try { await post("/api/queue", { items, process: $("#lt-process").checked }); selected.clear(); await loadQueue(); await loadLatest(false); }
+    catch (err) { $("#lt-err").innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
+  };
+  $("#lt-hidebtn").onclick = async () => {
+    const sel = picked(), hide = !sel.every(e => e.hidden);
+    try { await post("/api/latest/hide", { pids: sel.map(e => e.pid), hide }); selected.clear(); await loadLatest(false); }
     catch (err) { $("#lt-err").innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
   };
   loadLatest(false);

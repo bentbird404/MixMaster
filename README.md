@@ -22,7 +22,8 @@ BBC Sounds streams only play in the UK, so the app runs inside a
   here with Retry and Remove.
 - **Request an Episode**: the latest episodes from a BBC Sounds category (default: Dance &
   Electronica, newest first), with search, expiry badges and "have it" marks. Tick episodes
-  and press **Queue selected**. With *Auto process with defaults* on, they're downloaded and
+  and press **Queue selected**, or **Hide** to take them off users' list (they can't request
+  them; tick and **Unhide** to bring them back). With *Auto process with defaults* on, they're downloaded and
   split without stopping. Episodes BBC put out before they air show the day they became
   available, plus "airs <date>".
 - **Queue**: downloads run one at a time, even with the page closed. **Start queue**
