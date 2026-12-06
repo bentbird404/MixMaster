@@ -51,6 +51,7 @@ async function load() {
     const show = $("#v-show").value;
     if (show) $("#v-meta").textContent = "Loading the show's episodes…";
     const d = await (await fetch(show ? `/api/show/${encodeURIComponent(show)}` : "/api/latest")).json(); eps = d.episodes || [];
+    if (show && d.show) $("#v-show").selectedOptions[0].textContent = d.show;
   } catch (e) { $("#v-meta").textContent = "Couldn't load the list"; }
   mine = await (await fetch("/api/requests")).json().catch(() => []);
   render();

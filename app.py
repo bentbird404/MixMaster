@@ -509,7 +509,9 @@ def api_show(brand):
         abort(404)
     except Exception as e:
         data = dict(fetched=time.time(), episodes=[], errors=[f"Couldn't read the show's page ({e})"])
-    return jsonify(_episode_list(data))
+    out = _episode_list(data)
+    out["show"] = next((s.get("title", "") for s in catalog.shows() if s["brand"] == brand), "")
+    return jsonify(out)
 
 
 def _episode_list(data):
@@ -542,7 +544,8 @@ def _episode_list(data):
 
 @app.get("/api/picker")
 def api_picker():
-    return jsonify([s for s in catalog.shows()])
+    catalog.name_missing()
+    return jsonify(catalog.shows())
 
 
 @app.post("/settings/shows")

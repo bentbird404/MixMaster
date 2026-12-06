@@ -20,6 +20,7 @@ async function loadLatest(refresh) {
   try {
     const show = $("#lt-show").value;
     latest = await (await fetch((show ? `/api/show/${encodeURIComponent(show)}` : "/api/latest") + (refresh ? "?refresh=1" : ""))).json();
+    if (show && latest.show) $("#lt-show").selectedOptions[0].textContent = latest.show;   // name looked up just now
     const name = show ? $("#lt-show").selectedOptions[0].textContent + " · " : "";
     $("#lt-meta").textContent = `${name}${latest.episodes.length} episodes · updated ${ago(latest.fetched)}`;
     $("#lt-err").innerHTML = (latest.errors || []).length

@@ -178,8 +178,21 @@ def set_shows(text):
     return len(brands)
 
 
+_lookup = {"at": 0}
+
+
+def name_missing():
+    """Look up shows that still have no name (in the background, at most every 10 minutes)."""
+    missing = [s["brand"] for s in shows() if not s.get("title")]
+    if missing and time.time() - _lookup["at"] > 600:
+        _lookup["at"] = time.time()
+        threading.Thread(target=_name_shows, args=(missing,), daemon=True).start()
+
+
 def _name_shows(brands):
-    for b in brands:
+    for i, b in enumerate(brands):
+        if i:
+            time.sleep(2)   # go easy on BBC
         try:
             brand_episodes(b)
         except Exception as e:
@@ -194,12 +207,19 @@ def brand_episodes(brand, force=False):
     if hit and not force and time.time() - hit[0] < MAX_AGE:
         return hit[1]
     html = bbcparse.http_get(f"https://www.bbc.co.uk/sounds/brand/{brand}", tries=3).decode("utf-8", "replace")
-    eps = [e for e in parse_listing(html) if e.get("brand") == brand]   # drop "you might also like"
+    # the page title is "BBC Sounds - <show> - Available Episodes"
+    m = re.search(r"<title[^>]*>\s*BBC Sounds - (.+?) - Available Episodes\s*</title>", html)
+    name = (m and m.group(1).replace("&amp;", "&").replace("&#x27;", "'").replace("&#39;", "'").strip()) or ""
+    all_eps = parse_listing(html)
+    eps = [e for e in all_eps if e.get("brand") == brand]   # drop "you might also like"
+    if not eps and name:   # some shows file episodes under a series id: match by name instead
+        eps = [e for e in all_eps if e.get("show") == name]
+    name = name or (eps[0]["show"] if eps else "")
     _brand_cache[brand] = (time.time(), eps)
-    if eps:
+    if name:
         lst = shows()
         for s in lst:
-            if s["brand"] == brand and s.get("title") != eps[0]["show"]:
-                s["title"] = eps[0]["show"]
+            if s["brand"] == brand and s.get("title") != name:
+                s["title"] = name
                 _save_shows(lst)
     return eps
