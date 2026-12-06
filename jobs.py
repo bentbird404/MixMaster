@@ -484,7 +484,7 @@ def _qsave():
 
 
 def queue_add(items, process, by=""):
-    """items: [{"pid", "url", "title"}]. Skips episodes already queued. by: who asked (shown in the queue)."""
+    """items: [{"pid", "url", "title", "after"?: don't start before this time}]. Skips episodes already queued. by: who asked (shown in the queue)."""
     added = 0
     with _lock:
         queued = {q["pid"] for q in QUEUE}
@@ -499,7 +499,8 @@ def queue_add(items, process, by=""):
                 continue
             QUEUE.append(dict(pid=pid, url=f"https://www.bbc.co.uk/sounds/play/{pid}",
                               title=str(it.get("title", ""))[:200], process=bool(process),
-                              job=None, state="waiting", error=None, by=by))
+                              job=None, state="waiting", error=None, by=by,
+                              after=float(it.get("after") or 0)))
             queued.add(pid)
             added += 1
         _qsave()
@@ -540,9 +541,9 @@ def _queue_pass():
     _qwake.wait(5)
     _qwake.clear()
     while True:
-        q = next((x for x in QUEUE if x["state"] != "failed"), None)
+        q = next((x for x in QUEUE if x["state"] != "failed" and x.get("after", 0) <= time.time()), None)
         if not q:
-            break
+            break   # nothing ready: _qwake.wait(5) re-checks soon
         try:
             q["state"] = "fetching page"
             _qsave()

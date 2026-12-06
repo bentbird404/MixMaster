@@ -26,7 +26,7 @@ def _tz():
 
 
 def load():
-    d = dict(shows=[], time="05:00", seen=[], last_run=None, last_result="")
+    d = dict(shows=[], time="05:00", every=24, seen=[], last_run=None, last_result="")
     try:
         d.update(json.load(open(PATH, encoding="utf-8")))
     except Exception:
@@ -46,12 +46,31 @@ def now():
     return datetime.now(_tz())
 
 
+EVERY = (2, 3, 4, 6, 8, 12, 24)   # hours between checks (2 at the most often)
+GAP = 120                          # seconds between episodes queued by one check
+
+
 def next_run(d=None):
+    """The next check: the start time, then every `every` hours after it, through the day."""
     d = d or load()
     hh, mm = map(int, d["time"].split(":"))
+    every = int(d.get("every") or 24)
     n = now()
-    t = n.replace(hour=hh, minute=mm, second=0, microsecond=0)
-    return t if t > n else t + timedelta(days=1)
+    t = n.replace(hour=hh, minute=mm, second=0, microsecond=0) - timedelta(days=1)
+    while t <= n:
+        t += timedelta(hours=every)
+    return t
+
+
+def set_every(hours):
+    hours = int(hours or 24)
+    if hours not in EVERY:
+        raise ValueError("Pick how often to check")
+    with _lock:
+        d = load()
+        d["every"] = hours
+        _save(d)
+    _wake.set()
 
 
 def add_show(title, brand=""):
@@ -97,8 +116,10 @@ def run(log=LOG.info):
         errors += cat.get("errors", [])
     except Exception as e:
         errors.append(f"latest list: {e}")
-    for s in d["shows"]:
+    for i, s in enumerate(d["shows"]):
         if s.get("brand"):
+            if i:
+                time.sleep(3)   # go easy on BBC: one show page every few seconds
             try:
                 html = bbcparse.http_get(f"https://www.bbc.co.uk/sounds/brand/{s['brand']}", tries=3, log=log)
                 eps += catalog.parse_listing(html.decode("utf-8", "replace"))
@@ -118,8 +139,9 @@ def run(log=LOG.info):
         have.add(e["pid"])
         picked.append(e)
     if picked:
-        jobs.queue_add([dict(pid=e["pid"], url=e["url"], title=f"{e['show']}: {e['title']}") for e in picked],
-                       process=True, by="auto")
+        start = time.time()   # one episode every GAP seconds, so a big catch-up doesn't hit BBC all at once
+        jobs.queue_add([dict(pid=e["pid"], url=e["url"], title=f"{e['show']}: {e['title']}", after=start + i * GAP)
+                        for i, e in enumerate(picked)], process=True, by="auto")
         mailer.to_admin(f"Mixmaster: {len(picked)} new episode{'s' if len(picked) > 1 else ''} queued",
                         "Auto-download queued:\n\n" + "\n".join(f"- {e['show']}: {e['title']}" for e in picked)
                         + f"\n\n{mailer.link('/')}\n")

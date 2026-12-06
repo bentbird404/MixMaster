@@ -53,8 +53,10 @@ a download button. On a phone the player stays put while the tracks scroll.
   They're emailed when it's ready. Requests nobody acts on drop off after 30 days, or
   sooner if BBC stops offering the episode.
 
-**Auto-download** (Settings): choose shows, and every day at 05:00 (or a time you set, in
-`TZ`) new episodes of those shows are queued and split. The admin gets an email.
+**Auto-download** (Settings): choose shows (from the show picker, the latest list, or by
+name) and how often to check: once a day, or every 2 to 12 hours from a start time (in
+`TZ`). New episodes of those shows are queued and split, 2 minutes apart, and the admin gets
+an email.
 
 ## Requirements
 - A Linux server with Docker and the Compose plugin (v2.24+)

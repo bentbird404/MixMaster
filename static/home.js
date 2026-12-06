@@ -101,7 +101,9 @@ async function loadQueue() {
   box.hidden = !q.length;
   $("#q-list").innerHTML = q.map(i => {
     const pct = Math.round((i.progress || 0) * 100);
-    const state = i.state === "failed" ? `<span class="err">failed: ${esc(i.error)}</span>` : esc(i.state);
+    const later = i.state === "waiting" && i.after * 1000 > Date.now()
+      ? ` · starts ${new Date(i.after * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
+    const state = i.state === "failed" ? `<span class="err">failed: ${esc(i.error)}</span>` : esc(i.state) + later;
     return `<div class="q-row"><span style="flex:1;min-width:0">${esc(i.title || i.pid)}<br><span class="mut">${state}${i.by ? " · " + esc(i.by) : ""}</span></span>
       ${i.state === "downloading" ? `<div class="bar"><div style="width:${pct}%"></div></div>` : ""}
       ${i.state === "failed" ? `<button class="icon" data-retry="${esc(i.pid)}">Retry</button>` : ""}

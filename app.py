@@ -237,6 +237,7 @@ def settings_auto():
             auto.remove_show(f.get("show", ""))
         elif act == "time":
             auto.set_time(f.get("time", ""))
+            auto.set_every(f.get("every", "24"))
         elif act == "run":
             return _settings(auto_msg=auto.run())
         return redirect(url_for("settings_page") + "#auto")

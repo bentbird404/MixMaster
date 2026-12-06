@@ -53,7 +53,7 @@
 
 <section class="card" id="auto">
   <div class="card-head"><h2>Auto-download</h2>{% if auto_msg %}<span class="ok">✓ {{ auto_msg }}</span>{% endif %}</div>
-  <p class="mut">New episodes of these shows are queued and split with the default output every day at the time below ({{ tz }}). Only episodes released on or after the day a show is added are fetched.</p>
+  <p class="mut">New episodes of these shows are queued and split with the default output on the schedule below ({{ tz }}). Only episodes released on or after the day a show is added are fetched. When a check finds several, they're queued 2 minutes apart.</p>
   {% if auto_error %}<div class="warn">{{ auto_error }}</div>{% endif %}
   {% if auto.shows %}<table class="users"><tr><th>Show</th><th>Since</th><th></th></tr>
   {% for sh in auto.shows %}<tr><td>{{ sh.title }}</td><td class="mut">{{ sh.added }}</td>
@@ -64,23 +64,38 @@
   <form method="post" action="/settings/auto" class="row" style="margin-top:10px">
     <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="action" value="add">
     <input type="hidden" name="brand" id="auto-brand">
-    <input type="text" name="show" id="auto-show" list="auto-shows" placeholder="Show name, e.g. Radio 1's Essential Mix" style="flex:1;min-width:200px" required>
-    <datalist id="auto-shows"></datalist>
+    <select id="auto-pick" style="flex:1;min-width:200px">
+      <option value="">Choose a show…</option>
+      {% set have = auto.shows|map(attribute='title')|list %}
+      {% if picker %}<optgroup label="Show picker">{% for sh in picker if sh.title and sh.title not in have %}<option value="{{ sh.brand }}">{{ sh.title }}</option>{% endfor %}</optgroup>{% endif %}
+      <optgroup label="From the latest list" id="auto-latest"></optgroup>
+      <option value="*">Other (type a name)…</option>
+    </select>
+    <input type="text" name="show" id="auto-show" placeholder="Show name, e.g. Radio 1's Essential Mix" style="flex:1;min-width:200px" hidden>
     <button>Add show</button></form>
   <form method="post" action="/settings/auto" class="row" style="margin-top:10px">
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
-    <label class="mut">Check daily at <input type="time" name="time" value="{{ auto.time }}" style="width:auto"></label>
-    <button name="action" value="time">Save time</button><span class="spacer"></span>
+    <label class="mut">Check <select name="every" style="width:auto">{% for h in [24, 12, 8, 6, 4, 3, 2] %}<option value="{{ h }}" {{ 'selected' if (auto.every or 24)|int == h }}>{{ 'once a day' if h == 24 else 'every ' ~ h ~ ' hours' }}</option>{% endfor %}</select></label>
+    <label class="mut">starting at <input type="time" name="time" value="{{ auto.time }}" style="width:auto"></label>
+    <button name="action" value="time">Save</button><span class="spacer"></span>
     <button name="action" value="run" title="Check for new episodes now">Check now</button></form>
   <p class="mut">Next check: {{ next_auto.strftime('%a %d %b, %H:%M') }}.{% if auto.last_run %} Last check ({{ auto.last_run|int|datetime }}): {{ auto.last_result }}{% else %} It hasn't run yet.{% endif %}</p>
 </section>
 <script>
-fetch("/api/shows").then(r => r.json()).then(list => {
-  const dl = document.getElementById("auto-shows"), map = Object.fromEntries(list);
-  dl.innerHTML = list.map(([t]) => `<option value="${t.replace(/"/g, "&quot;")}">`).join("");
-  const inp = document.getElementById("auto-show");
-  inp.oninput = () => document.getElementById("auto-brand").value = map[inp.value] || "";
-}).catch(() => {});
+(() => {
+  const pick = document.getElementById("auto-pick"), name = document.getElementById("auto-show"), brand = document.getElementById("auto-brand");
+  const taken = new Set([...pick.querySelectorAll("option")].map(o => o.textContent).concat({{ have|tojson }}));
+  fetch("/api/shows").then(r => r.json()).then(list => {
+    document.getElementById("auto-latest").innerHTML = list.filter(([t]) => !taken.has(t))
+      .map(([t, b]) => `<option value="${(b || "").replace(/"/g, "&quot;")}" data-t="${t.replace(/"/g, "&quot;")}">${t.replace(/</g, "&lt;")}</option>`).join("");
+  }).catch(() => {});
+  pick.onchange = () => {
+    const o = pick.selectedOptions[0], other = pick.value === "*";
+    name.hidden = !other; name.required = other;
+    name.value = other ? "" : (o.dataset.t || (pick.value ? o.textContent : ""));
+    brand.value = other ? "" : pick.value;
+  };
+})();
 </script>
 
 <section class="card">
