@@ -31,7 +31,7 @@ function render() {
   // open requests made from a pasted link (or that have left the latest list) still show here until filled or expired
   const extra = mine.filter(r => !inList.has(r.pid) && (r.status === "pending" || r.status === "approved"))
     .map(r => ({ pid: r.pid, show: r.show, title: r.title, image: r.image, released: r.released, requested: r.status, synopsis: "" }));
-  const all = extra.concat(eps);
+  const all = $("#v-show").value ? eps : extra.concat(eps);
   const list = all.filter(e => !q || `${e.show} ${e.title} ${e.synopsis}`.toLowerCase().includes(q));
   $("#v-meta").textContent = `${list.length === all.length ? "" : list.length + " of "}${all.length} episodes`;
   $("#v-list").innerHTML = list.map(e => row(e, actions(e.job, e.requested, e.pid))).join("")
@@ -48,11 +48,19 @@ async function ask(body) {
 }
 async function load() {
   try {
-    const d = await (await fetch("/api/latest")).json(); eps = d.episodes || [];
+    const show = $("#v-show").value;
+    if (show) $("#v-meta").textContent = "Loading the show's episodes…";
+    const d = await (await fetch(show ? `/api/show/${encodeURIComponent(show)}` : "/api/latest")).json(); eps = d.episodes || [];
   } catch (e) { $("#v-meta").textContent = "Couldn't load the list"; }
   mine = await (await fetch("/api/requests")).json().catch(() => []);
   render();
 }
 $("#v-q").oninput = render;
+$("#v-show").onchange = load;
+fetch("/api/picker").then(r => r.json()).then(list => {
+  if (!list.length) return;
+  $("#v-show").insertAdjacentHTML("beforeend", list.map(s => `<option value="${esc(s.brand)}">${esc(s.title || s.brand)}</option>`).join(""));
+  $("#v-show").hidden = false;
+}).catch(() => {});
 $("#v-url-go").onclick = () => $("#v-url").value.trim() && ask({ url: $("#v-url").value.trim() });
 load();

@@ -42,6 +42,15 @@
     <button class="{{ '' if approve_requests else 'go' }}">{{ 'Turn off' if approve_requests else 'Turn on' }}</button></div>
 </form>
 
+<form class="card" id="shows" method="post" action="/settings/shows">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <div class="card-head"><h2>Show picker</h2>{% if shows_msg %}<span class="ok">✓ {{ shows_msg }}</span>{% endif %}</div>
+  <p class="mut">Shows listed here get their own entry in the dropdown on Request an Episode, so you and your users can pick from all of a show's available episodes, not just the latest list. Paste BBC Sounds show links (like <code>https://www.bbc.co.uk/sounds/brand/m001qng7</code>), one per line. A show's page is only read when someone picks it.</p>
+  <textarea name="shows" rows="6" style="width:100%;font-family:inherit">{% for sh in picker %}https://www.bbc.co.uk/sounds/brand/{{ sh.brand }}{% if sh.title %}   {{ sh.title }}{% endif %}
+{% endfor %}</textarea>
+  <div class="row" style="margin-top:8px"><span class="mut">{% set unnamed = picker|selectattr('title', 'equalto', '')|list %}{% if unnamed %}Looking up {{ unnamed|length }} show name{{ '' if unnamed|length == 1 else 's' }}; refresh in a minute.{% endif %}</span><span class="spacer"></span><button class="primary">Save</button></div>
+</form>
+
 <section class="card" id="auto">
   <div class="card-head"><h2>Auto-download</h2>{% if auto_msg %}<span class="ok">✓ {{ auto_msg }}</span>{% endif %}</div>
   <p class="mut">New episodes of these shows are queued and split with the default output every day at the time below ({{ tz }}). Only episodes released on or after the day a show is added are fetched.</p>

@@ -56,6 +56,7 @@
   <div class="card-head"><div><h2>Request an Episode</h2><div class="mut" id="lt-meta">Loading…</div></div>
     <button id="lt-refresh" title="Fetch the list again from BBC">Refresh</button></div>
   <div class="row lt-tools">
+    <select id="lt-show" style="width:auto;max-width:100%" hidden><option value="">Latest episodes</option></select>
     <input type="text" id="lt-q" placeholder="Search show, title or artist…" style="flex:1;min-width:180px">
     <select id="lt-sort" style="width:auto"><option value="new">Newest first</option><option value="exp">Expiring soonest</option></select>
     <label class="mut" style="white-space:nowrap"><input type="checkbox" id="lt-hide" checked> Hide Available</label>
@@ -105,17 +106,19 @@
   <div class="row" style="margin-top:16px"><span class="spacer"></span>
     <button id="del-cancel">Cancel</button><button class="primary danger-fill" id="del-ok">Delete</button></div>
 </dialog>
-<script src="{{ url_for('static', filename='home.js') }}?v=13"></script>
+<script src="{{ url_for('static', filename='home.js') }}?v=14"></script>
 {% else %}
 <section class="card" id="ask">
   <div class="card-head"><div><h2>Request an Episode</h2><div class="mut" id="v-meta">Loading the latest episodes…</div></div></div>
-  <input type="text" id="v-q" placeholder="Search show or title…" style="width:100%;margin-bottom:8px">
+  <div class="row" style="margin-bottom:8px">
+    <select id="v-show" style="width:auto;max-width:100%" hidden><option value="">Latest episodes</option></select>
+    <input type="text" id="v-q" placeholder="Search show or title…" style="flex:1;min-width:180px"></div>
   <div class="lt-list" id="v-list"></div>
   <div class="row" style="margin-top:10px">
     <input type="text" id="v-url" placeholder="…or paste a BBC Sounds episode link" style="flex:1;min-width:200px">
     <button id="v-url-go">Request</button></div>
   <div id="v-msg"></div>
 </section>
-<script src="{{ url_for('static', filename='viewer.js') }}?v=5"></script>
+<script src="{{ url_for('static', filename='viewer.js') }}?v=6"></script>
 {% endif %}
 {% endblock %}

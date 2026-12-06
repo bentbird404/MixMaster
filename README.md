@@ -26,6 +26,10 @@ BBC Sounds streams only play in the UK, so the app runs inside a
   them; tick and **Unhide** to bring them back). With *Auto process with defaults* on, they're downloaded and
   split without stopping. Episodes BBC put out before they air show the day they became
   available, plus "airs <date>".
+- **Show picker**: shows listed in Settings → Show picker get their own entry in a dropdown
+  on Request an Episode (for you and for users). Picking one lists all of that show's
+  available episodes, which helps with shows that put out several at once. A show's page is
+  only read from BBC when someone picks it, then cached for an hour.
 - **Queue**: downloads run one at a time, even with the page closed. **Start queue**
   retries anything that failed and restarts the queue if it ever stops.
 - **Add unlisted**: paste a BBC Sounds episode link, or upload a saved episode page, for

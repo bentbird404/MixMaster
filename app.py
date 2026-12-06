@@ -1,5 +1,5 @@
 """Mixmaster web app: BBC Sounds mix -> tagged raw file and/or split tracks."""
-import io, logging, os, re, sys, zipfile
+import io, logging, os, re, sys, time, zipfile
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
@@ -104,12 +104,17 @@ def new():
     return redirect(url_for("job_page", jid=existing["id"]))
 
 
+def _known_episodes():
+    """The latest list plus any show pages read for the show picker."""
+    return (catalog.load_cache() or {}).get("episodes", []) + [x for _, eps in list(catalog._brand_cache.values()) for x in eps]
+
+
 def _queue_and_home(pid, title=""):
     j = jobs.find_by_pid(pid)
     if j and j["process"]["state"] == "done":
         return redirect(url_for("job_page", jid=j["id"], existing=1))
     if not title:
-        e = next((e for e in (catalog.load_cache() or {}).get("episodes", []) if e["pid"] == pid), None)
+        e = next((e for e in _known_episodes() if e["pid"] == pid), None)
         title = f"{e['show']}: {e['title']}" if e else pid
     jobs.queue_add([dict(pid=pid, title=title)], True)
     return redirect("/#queue")
@@ -156,7 +161,7 @@ def _settings(**kw):
     return render_template("settings.html", s=settings.get(), host_dir=settings.HOST_DIR,
                            deploy_dir=settings.DEPLOY_DIR, auto=auto.load(), next_auto=auto.next_run(),
                            tz=os.environ.get("TZ") or "UTC",
-                           approve_requests=requests_store.needs_approval(), **kw)
+                           approve_requests=requests_store.needs_approval(), picker=catalog.shows(), **kw)
 
 
 @app.post("/settings/requests")
@@ -245,6 +250,9 @@ def api_shows():
     seen = {}
     for e in (catalog.load_cache() or {}).get("episodes", []):
         seen.setdefault(e["show"], e.get("brand", ""))
+    for sh in catalog.shows():
+        if sh.get("title"):
+            seen.setdefault(sh["title"], sh["brand"])
     return jsonify(sorted(([k, v] for k, v in seen.items() if k), key=lambda x: x[0].lower()))
 
 
@@ -272,7 +280,7 @@ def api_request_add():
             return jsonify(error="That's a lot of requests. Try again later."), 429
     requests_store.note_request(g.user or "admin")
     info = dict(title="", show="", image="", released="", expires="")   # never trust names sent by the browser
-    e = next((e for e in (catalog.load_cache() or {}).get("episodes", []) if e["pid"] == pid), None)
+    e = next((e for e in _known_episodes() if e["pid"] == pid), None)
     if e:
         info.update(title=e["title"], show=e["show"], image=e["image"], released=e["released"],
                     expires=e.get("expires") or "")
@@ -487,6 +495,24 @@ def _summary(j):
 @app.get("/api/latest")
 def api_latest():
     data = dict(catalog.fetch(force=request.args.get("refresh") == "1" and auth.is_admin()))
+    return jsonify(_episode_list(data))
+
+
+@app.get("/api/show/<brand>")
+def api_show(brand):
+    """One show's episodes, for the show picker in Request an Episode."""
+    try:
+        eps = catalog.brand_episodes(brand, force=request.args.get("refresh") == "1" and auth.is_admin())
+        data = dict(fetched=time.time(), episodes=eps, errors=[])
+    except ValueError:
+        abort(404)
+    except Exception as e:
+        data = dict(fetched=time.time(), episodes=[], errors=[f"Couldn't read the show's page ({e})"])
+    return jsonify(_episode_list(data))
+
+
+def _episode_list(data):
+    """Mark episodes as saved/queued/hidden; a standard user gets a slim copy without hidden ones."""
     have = {j["source"].get("episode_pid"): j for j in jobs.library()}
     queued = {q["pid"]: q["state"] for q in jobs.QUEUE}
     hide = catalog.hidden()
@@ -509,8 +535,19 @@ def api_latest():
                     requested=mine.get(e["pid"]))
                for e in eps]
         data = dict(fetched=data.get("fetched"), errors=[])
-    data["episodes"] = eps
-    return jsonify(data)
+    data = dict(data, episodes=eps)
+    return data
+
+
+@app.get("/api/picker")
+def api_picker():
+    return jsonify([s for s in catalog.shows()])
+
+
+@app.post("/settings/shows")
+def settings_shows():
+    n = catalog.set_shows(request.form.get("shows", ""))
+    return _settings(shows_msg=f"{n} show{'' if n == 1 else 's'} in the picker")
 
 
 @app.post("/api/latest/hide")

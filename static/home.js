@@ -15,11 +15,13 @@ const list = $("#lt-list");
 
 async function loadLatest(refresh) {
   if (!list) return;
-  $("#lt-meta").textContent = refresh ? "Fetching from BBC…" : "Loading…";
+  $("#lt-meta").textContent = refresh || $("#lt-show").value ? "Fetching from BBC…" : "Loading…";
   $("#lt-refresh").disabled = true;
   try {
-    latest = await (await fetch("/api/latest" + (refresh ? "?refresh=1" : ""))).json();
-    $("#lt-meta").textContent = `${latest.episodes.length} episodes · updated ${ago(latest.fetched)}`;
+    const show = $("#lt-show").value;
+    latest = await (await fetch((show ? `/api/show/${encodeURIComponent(show)}` : "/api/latest") + (refresh ? "?refresh=1" : ""))).json();
+    const name = show ? $("#lt-show").selectedOptions[0].textContent + " · " : "";
+    $("#lt-meta").textContent = `${name}${latest.episodes.length} episodes · updated ${ago(latest.fetched)}`;
     $("#lt-err").innerHTML = (latest.errors || []).length
       ? `<div class="warn">Couldn't read part of the list: ${latest.errors.map(esc).join("; ")}. Is the VPN connected?</div>` : "";
   } catch (e) { $("#lt-meta").textContent = "Couldn't load the list"; }
@@ -73,6 +75,12 @@ function updateQueueBtn() {
 if (list) {
   $("#lt-q").oninput = renderLatest; $("#lt-sort").onchange = renderLatest; $("#lt-hide").onchange = renderLatest;
   $("#lt-refresh").onclick = () => loadLatest(true);
+  $("#lt-show").onchange = () => { selected.clear(); loadLatest(false); };
+  fetch("/api/picker").then(r => r.json()).then(list => {
+    if (!list.length) return;
+    $("#lt-show").insertAdjacentHTML("beforeend", list.map(s => `<option value="${esc(s.brand)}">${esc(s.title || s.brand)}</option>`).join(""));
+    $("#lt-show").hidden = false;
+  }).catch(() => {});
   $("#lt-queue").onclick = async () => {
     const items = picked().filter(canQueue).map(e => ({ pid: e.pid, title: `${e.show}: ${e.title}` }));
     try { await post("/api/queue", { items, process: $("#lt-process").checked }); selected.clear(); await loadQueue(); await loadLatest(false); }

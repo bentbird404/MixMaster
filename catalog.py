@@ -140,3 +140,66 @@ def set_hidden(pids, hide):
         json.dump(sorted(h)[-5000:], f)
     os.replace(HIDDEN + ".tmp", HIDDEN)
     return h
+
+
+# ---------- show picker: chosen shows whose episodes are loaded on demand ----------
+SHOWS = os.path.join(settings.DATA, ".mixmaster", "shows.json")
+BRAND_RE = re.compile(r"(?:/sounds/brand/|^)([a-z][a-z0-9]{7})(?:[/?#\s]|$)")
+_brand_cache = {}     # brand -> (fetched, episodes)
+
+
+def shows():
+    """[{"brand", "title"}] in the order the admin gave them."""
+    try:
+        return json.load(open(SHOWS, encoding="utf-8"))
+    except Exception:
+        return []
+
+
+def _save_shows(lst):
+    os.makedirs(os.path.dirname(SHOWS), exist_ok=True)
+    with open(SHOWS + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(lst, f, indent=1)
+    os.replace(SHOWS + ".tmp", SHOWS)
+
+
+def set_shows(text):
+    """Takes BBC Sounds show links (or brand ids), one per line. Keeps known names; looks up new ones."""
+    old = {s["brand"]: s.get("title", "") for s in shows()}
+    brands = []
+    for line in str(text or "").splitlines()[:200]:
+        m = BRAND_RE.search(line.strip())
+        if m and m.group(1) not in brands:
+            brands.append(m.group(1))
+    _save_shows([dict(brand=b, title=old.get(b, "")) for b in brands])
+    missing = [b for b in brands if not old.get(b)]
+    if missing:
+        threading.Thread(target=_name_shows, args=(missing,), daemon=True).start()
+    return len(brands)
+
+
+def _name_shows(brands):
+    for b in brands:
+        try:
+            brand_episodes(b)
+        except Exception as e:
+            LOG.info("show picker: couldn't read %s: %s", b, e)
+
+
+def brand_episodes(brand, force=False):
+    """Episodes on a show's BBC Sounds page (cached for an hour). Also records the show's name."""
+    if not re.fullmatch(r"[a-z][a-z0-9]{7}", brand or "") or brand not in {s["brand"] for s in shows()}:
+        raise ValueError("Unknown show")
+    hit = _brand_cache.get(brand)
+    if hit and not force and time.time() - hit[0] < MAX_AGE:
+        return hit[1]
+    html = bbcparse.http_get(f"https://www.bbc.co.uk/sounds/brand/{brand}", tries=3).decode("utf-8", "replace")
+    eps = [e for e in parse_listing(html) if e.get("brand") == brand]   # drop "you might also like"
+    _brand_cache[brand] = (time.time(), eps)
+    if eps:
+        lst = shows()
+        for s in lst:
+            if s["brand"] == brand and s.get("title") != eps[0]["show"]:
+                s["title"] = eps[0]["show"]
+                _save_shows(lst)
+    return eps
