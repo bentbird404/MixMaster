@@ -10,6 +10,7 @@ import auth, auto, bbcparse, catalog, jobs, mailer, requests_store, settings
 ALLOW_FETCH = os.environ.get("MIXMASTER_ALLOW_FETCH", "1") == "1"
 app = Flask(__name__)
 app.jinja_env.filters["hostpath"] = settings.host_path
+app.jinja_env.filters["datetime"] = lambda ts: auto.datetime.fromtimestamp(ts, auto._tz()).strftime("%a %d %b, %H:%M")
 app.jinja_env.filters["edition"] = lambda j: "Modified" if jobs.modified(j) else "Stream"
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB uploads
 jobs.load_all()

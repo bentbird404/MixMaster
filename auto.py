@@ -137,17 +137,26 @@ def run(log=LOG.info):
 
 def _loop():
     while True:
-        t = next_run()
-        wait = (t - now()).total_seconds()
-        if _wake.wait(min(max(wait, 1), 3600)):   # re-check at least hourly (clock changes, new time)
-            _wake.clear()
-            continue
-        if now() >= t:
-            try:
-                run()
-            except Exception as e:
-                LOG.info("auto-download failed: %s", e)
+        try:
+            _tick()
+        except Exception:   # never let the daily check die
+            LOG.exception("auto-download: scheduler error; carrying on")
+            time.sleep(60)
+
+
+def _tick():
+    t = next_run()
+    wait = (t - now()).total_seconds()
+    if _wake.wait(min(max(wait, 1), 3600)):   # re-check at least hourly (clock changes, new time)
+        _wake.clear()
+        return
+    if now() >= t:
+        try:
+            run()
+        except Exception as e:
+            LOG.info("auto-download failed: %s", e)
 
 
 def start():
-    threading.Thread(target=_loop, daemon=True).start()
+    LOG.info("auto-download: next check %s", next_run().strftime("%a %d %b %H:%M %Z"))
+    threading.Thread(target=_loop, daemon=True, name="auto").start()

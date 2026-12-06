@@ -63,7 +63,7 @@
     <label class="mut">Check daily at <input type="time" name="time" value="{{ auto.time }}" style="width:auto"></label>
     <button name="action" value="time">Save time</button><span class="spacer"></span>
     <button name="action" value="run" title="Check for new episodes now">Check now</button></form>
-  <p class="mut">Next check: {{ next_auto.strftime('%a %d %b, %H:%M') }}.{% if auto.last_run %} Last check: {{ auto.last_result }}{% endif %}</p>
+  <p class="mut">Next check: {{ next_auto.strftime('%a %d %b, %H:%M') }}.{% if auto.last_run %} Last check ({{ auto.last_run|int|datetime }}): {{ auto.last_result }}{% else %} It hasn't run yet.{% endif %}</p>
 </section>
 <script>
 fetch("/api/shows").then(r => r.json()).then(list => {
