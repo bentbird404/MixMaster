@@ -162,17 +162,17 @@ details.inline summary::-webkit-details-marker{display:none}
 .lt-row .pick{display:flex;align-items:center;justify-content:center;flex:0 0 40px;align-self:stretch;margin:-8px 0 -8px -10px;cursor:pointer}
 .lt-row .pick input{width:22px;height:22px;accent-color:var(--acc);cursor:pointer;margin:0}
 /* Available Episodes rows: show, then artist, then date */
-#lib .lt-main{color:var(--fg);text-decoration:none}
-#lib .lt-main b,#v-list .lt-main b{font-size:15px}
-#lib .lt-main div,#v-list .lt-main div{font-size:13px}
-#lib .lt-main .mut,#v-list .lt-main .mut{font-size:12px}
-#lib .lt-row{border-bottom:1px solid var(--line)}
-#lib .lt-row:last-of-type{border-bottom:0}
+#lib .lt-main,.fav-list .lt-main{color:var(--fg);text-decoration:none}
+#lib .lt-main b,#v-list .lt-main b,.fav-list .lt-main b{font-size:15px}
+#lib .lt-main div,#v-list .lt-main div,.fav-list .lt-main div{font-size:13px}
+#lib .lt-main .mut,#v-list .lt-main .mut,.fav-list .lt-main .mut{font-size:12px}
+#lib .lt-row,.fav-list .lt-row{border-bottom:1px solid var(--line)}
+#lib .lt-row:last-of-type,.fav-list .lt-row:last-of-type{border-bottom:0}
 .pill.req{background:var(--ok);color:#fff;white-space:nowrap}
 .warn-text{color:var(--err)}
 .req-inline{display:none;color:var(--ok);font-weight:600}
-@media (max-width:600px){#lib .lt-row .pill{font-size:11px;padding:1px 6px}#lib .req-side{display:none}#lib .req-inline{display:inline}}
-#lib .lt-row{padding:8px 10px}
+@media (max-width:600px){#lib .lt-row .pill,.fav-list .lt-row .pill{font-size:11px;padding:1px 6px}#lib .req-side,.fav-list .req-side{display:none}#lib .req-inline,.fav-list .req-inline{display:inline}}
+#lib .lt-row,.fav-list .lt-row{padding:8px 10px}
 #lib .lib-row[hidden],#lib-none[hidden]{display:none}
 .card.notice{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:var(--fg);border-color:var(--acc);background:var(--acc2)}
 .card.notice:hover{border-color:var(--fg)}
