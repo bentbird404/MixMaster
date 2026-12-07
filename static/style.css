@@ -195,3 +195,6 @@ details.inline summary::-webkit-details-marker{display:none}
 .ttable{width:100%;border-collapse:collapse}
 .ttable td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top}
 .fav-chips .chip:not(:has(.chip-x)){padding-right:10px}
+.find{display:inline-flex;flex-wrap:wrap;gap:4px;margin:4px 0 2px}
+.find a{font-size:12px;font-weight:600;text-decoration:none;border:1px solid var(--line);border-radius:20px;padding:1px 8px;color:var(--fg)}
+.find a:hover{border-color:var(--acc);color:var(--acc)}

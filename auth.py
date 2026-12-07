@@ -32,7 +32,7 @@ SECRET_FILE = os.path.join(STATE, "secret_key")
 # endpoints anyone may reach, and the ones a viewer may reach
 PUBLIC = {"login", "login_otp", "signup", "confirm", "static", "healthz"}
 VIEWER = {"index", "logout", "account", "listen_page", "audio", "art", "zipped", "api_job",
-          "api_latest", "api_show", "api_picker", "api_favourite", "api_like", "api_track_like", "api_requests", "api_request_add"}
+          "api_latest", "api_show", "api_picker", "api_favourite", "api_like", "api_track_like", "liked_tracks_csv", "api_requests", "api_request_add"}
 VIEWER_JOB = {"listen_page", "audio", "art", "zipped", "api_job"}   # only finished mixes
 
 MAX_FAILS, WINDOW = 5, 15 * 60        # 5 wrong tries per 15 minutes, per IP and per name

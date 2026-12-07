@@ -22,13 +22,18 @@
 
 <section class="card" id="tracks">
   <div class="card-head"><h2>Tracks you liked <span class="mut">· {{ tracks|length }}</span></h2>
-    {% if tracks %}<button id="copy-tracks" title="Copy as plain text, one track per line">Copy list</button>{% endif %}</div>
+    {% if tracks %}<div class="row"><button id="copy-tracks" title="Copy as plain text, one track per line">Copy list</button>
+      <a class="btn" href="/account/liked-tracks.csv" title="A file you can import into Spotify or Apple Music with TuneMyMusic or Soundiiz">Export CSV</a></div>{% endif %}</div>
   {% if tracks %}<div class="tablewrap"><table class="ttable">{% for t in tracks %}
     <tr data-line="{{ t.artist }} - {{ t.title }}"><td><b>{{ t.artist }}</b> – {{ t.title }}<br>
+      {% set q = (t.artist ~ ' ' ~ t.title)|urlencode %}<span class="find">
+        <a href="https://open.spotify.com/search/{{ q }}" target="_blank" rel="noopener noreferrer">Spotify</a>
+        <a href="https://music.apple.com/search?term={{ q }}" target="_blank" rel="noopener noreferrer">Apple Music</a>
+        <a href="https://www.beatport.com/search?q={{ q }}" target="_blank" rel="noopener noreferrer">Beatport</a></span><br>
       <a class="mut" href="/job/{{ t.job }}/listen?t={{ t.start }}">{{ t.show }}{% if t.mix %} · {{ t.mix }}{% endif %}{% if t.date %} · {{ t.date }}{% endif %} · {{ '%d:%02d'|format(t.start // 60, t.start % 60) }}</a></td>
       <td style="width:1%"><button class="chip-x" data-untrack="{{ t.job }}" data-key="{{ t.key }}" title="Remove">✕</button></td></tr>{% endfor %}
   </table></div>
-  <p class="mut">Tap a track's mix to play it from that track. Only you can see this list.</p>
+  <p class="mut">Tap a track's mix to play it from that track. The service links search for the track there. To make a playlist from the whole list, export the CSV and import it at tunemymusic.com or soundiiz.com. Only you can see this list.</p>
   {% else %}<p class="mut">Open a mix and tap 🎧 next to a track to save it here, for your next set.</p>{% endif %}
 </section>
 <script>
@@ -90,13 +95,18 @@
 
 <section class="card" id="tracks">
   <div class="card-head"><h2>Tracks you liked <span class="mut">· {{ tracks|length }}</span></h2>
-    {% if tracks %}<button id="copy-tracks" title="Copy as plain text, one track per line">Copy list</button>{% endif %}</div>
+    {% if tracks %}<div class="row"><button id="copy-tracks" title="Copy as plain text, one track per line">Copy list</button>
+      <a class="btn" href="/account/liked-tracks.csv" title="A file you can import into Spotify or Apple Music with TuneMyMusic or Soundiiz">Export CSV</a></div>{% endif %}</div>
   {% if tracks %}<div class="tablewrap"><table class="ttable">{% for t in tracks %}
     <tr data-line="{{ t.artist }} - {{ t.title }}"><td><b>{{ t.artist }}</b> – {{ t.title }}<br>
+      {% set q = (t.artist ~ ' ' ~ t.title)|urlencode %}<span class="find">
+        <a href="https://open.spotify.com/search/{{ q }}" target="_blank" rel="noopener noreferrer">Spotify</a>
+        <a href="https://music.apple.com/search?term={{ q }}" target="_blank" rel="noopener noreferrer">Apple Music</a>
+        <a href="https://www.beatport.com/search?q={{ q }}" target="_blank" rel="noopener noreferrer">Beatport</a></span><br>
       <a class="mut" href="/job/{{ t.job }}/listen?t={{ t.start }}">{{ t.show }}{% if t.mix %} · {{ t.mix }}{% endif %}{% if t.date %} · {{ t.date }}{% endif %} · {{ '%d:%02d'|format(t.start // 60, t.start % 60) }}</a></td>
       <td style="width:1%"><button class="chip-x" data-untrack="{{ t.job }}" data-key="{{ t.key }}" title="Remove">✕</button></td></tr>{% endfor %}
   </table></div>
-  <p class="mut">Tap a track's mix to play it from that track. Only you can see this list.</p>
+  <p class="mut">Tap a track's mix to play it from that track. The service links search for the track there. To make a playlist from the whole list, export the CSV and import it at tunemymusic.com or soundiiz.com. Only you can see this list.</p>
   {% else %}<p class="mut">Open a mix and tap 🎧 next to a track to save it here, for your next set.</p>{% endif %}
 </section>
 <script>

@@ -209,6 +209,19 @@ def account():
                            liked_rows=_lib_rows(lib), tracks=auth.liked_tracks()), (400 if err else 200)
 
 
+@app.get("/account/liked-tracks.csv")
+def liked_tracks_csv():
+    """Your liked tracks as a CSV that playlist importers (TuneMyMusic, Soundiiz) understand."""
+    import csv
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["Title", "Artist", "Album", "Mix", "Date"])
+    for t in auth.liked_tracks():
+        w.writerow([t.get("title", ""), t.get("artist", ""), "", f"{t.get('show', '')} · {t.get('mix', '')}".strip(" ·"), t.get("date", "")])
+    return app.response_class("\ufeff" + out.getvalue(), mimetype="text/csv",
+                              headers={"Content-Disposition": 'attachment; filename="liked-tracks.csv"'})
+
+
 @app.route("/users", methods=["GET", "POST"])
 def users_page():
     msg = err = None
