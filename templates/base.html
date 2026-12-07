@@ -1,12 +1,24 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf" content="{{ csrf_token }}">
 <title>{% block title %}Mixmaster{% endblock %}</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=2">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=26">
+<script>
+// Every POST from page scripts carries the session's CSRF token.
+(() => { const tok = document.querySelector('meta[name=csrf]').content, f = window.fetch;
+  window.fetch = (url, o = {}) => { if (o.method && o.method !== "GET") o.headers = { ...(o.headers || {}), "X-CSRF": tok }; return f(url, o); }; })();
+</script>
 </head><body>
 <header><a class="brand" href="/">Mix<span>master</span></a>
 <nav>{% set p = request.path %}
+{% if user or not auth_on %}
 <a href="/" class="{{ 'on' if p == '/' or p.startswith('/job') }}">Home</a>
+{% if is_admin %}<a href="/users" class="{{ 'on' if p == '/users' }}">Users{% if pending_users %} <span class="count">{{ pending_users }}</span>{% endif %}</a>
 <a href="/about" class="{{ 'on' if p == '/about' }}">About</a>
-<a href="/settings" class="{{ 'on' if p == '/settings' }}">Settings</a></nav></header>
+<a href="/settings" class="{{ 'on' if p == '/settings' }}">Settings</a>{% endif %}
+{% endif %}</nav>
+{% if user %}<form class="logout" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <a class="mut" href="/account" title="Your account">{{ user }}</a> <button class="link">Log out</button></form>{% endif %}
+</header>
 <main>{% block body %}{% endblock %}</main>
 </body></html>

@@ -1,29 +1,169 @@
 {% extends "base.html" %}
 {% block body %}
-<h1>New mix</h1>
-<p class="mut">Give it a BBC Sounds episode. You'll check the details before anything is downloaded.</p>
-{% if error %}<div class="warn">{{ error }}</div>{% endif %}
-<form class="card" method="post" action="/new" enctype="multipart/form-data">
-  <h3>BBC Sounds page</h3>
-  {% if allow_fetch %}
-  <label class="field"><span>Episode link</span>
-    <input type="text" name="url" placeholder="https://www.bbc.co.uk/sounds/play/m0034bt8"></label>
-  <p class="mut">or upload the saved page (in Safari: File → Save As, Format: Page Source)</p>
-  {% else %}<p class="mut">Upload the saved page (in Safari: File → Save As, Format: Page Source)</p>{% endif %}
-  <input type="file" name="html" accept=".html,.htm">
-  <h3>Audio (optional)</h3>
-  <p class="mut">Leave empty to download it from BBC on the next page{% if not allow_fetch %} (needs the UK VPN){% endif %}, or upload an mp3/m4a you already have.</p>
-  <input type="file" name="audio" accept="audio/*,.m4a,.mp3">
-  <p style="margin-top:18px"><button class="primary big">Go</button></p>
-</form>
+{% macro lib_row(r) %}{% set j = r.j %}
+  <div class="lt-row lib-row" data-id="{{ j.id }}" data-show="{{ r.bbc_show }}" data-q="{{ (r.show ~ ' ' ~ r.artist ~ ' ' ~ r.date)|lower }}" data-rel="{{ r.date }}" data-dl="{{ j.process.finished or j.audio.finished or j.created }}"{% if r.requested %} data-req="1"{% endif %}>
+    <img class="thumb" loading="lazy" src="/job/{{ j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
+    <a class="lt-main" href="{{ ('/job/' ~ j.id ~ '/listen') if j.audio.state == 'ready' else ('/job/' ~ j.id) }}"><b>{{ r.show }}</b><div>{{ r.artist }}</div><div class="mut">{{ r.date }}{% if r.requested %}<span class="req-inline"> · Requested</span>{% endif %}{% if r.date %} · {% endif %}{{ j|edition }}</div></a>
+    <span class="lt-side icons">
+      <button class="ibtn like{{ ' on' if r.liked }}" data-like="{{ r.pid }}" title="{{ 'You like this. Tap to undo' if r.liked else 'Like this mix' }}">👀<span>{{ r.likes or '' }}</span></button>
+      {% if r.requested %}<span class="pill req req-side">Requested</span>{% endif %}
+      {% if is_admin and j.process.state != 'done' %}<span class="pill">{% if j.process.state in ('waiting','running') %}processing{% elif j.audio.state == 'downloading' %}downloading{% elif j.audio.state == 'ready' %}audio ready{% else %}not downloaded{% endif %}</span>{% endif %}
+      {% if j.audio.state == 'ready' %}<a class="ibtn" href="/job/{{ j.id }}/listen" title="Listen">{% include "icon_play.svg" %}</a>{% else %}<span class="ibtn off" title="Download the audio to listen">{% include "icon_play.svg" %}</span>{% endif %}
+      {% if is_admin %}<a class="ibtn" href="/job/{{ j.id }}" title="Advanced mode: edit tags, art and tracks">{% include "icon_edit.svg" %}</a>{% endif %}
+      {% if j.process.state == 'done' %}<a class="ibtn" href="/job/{{ j.id }}/zip" title="Download zip">{% include "icon_download.svg" %}</a>{% else %}<span class="ibtn off" title="Nothing saved yet">{% include "icon_download.svg" %}</span>{% endif %}
+      {% if is_admin %}<button class="ibtn danger" data-del="{{ j.id }}" data-name="{{ j.mix.artist }} · {{ j.mix.album }}" data-out="{{ (j.process.outdir or '')|hostpath }}" title="Delete">{% include "icon_trash.svg" %}</button>{% endif %}
+    </span>
+  </div>
+{% endmacro %}
+{% if is_admin and pending_users %}<a class="card notice" href="/users">
+  <b>{{ pending_users }} user{{ '' if pending_users == 1 else 's' }} waiting for approval</b>
+  <span class="mut">{% if unconfirmed_users %}{{ unconfirmed_users }} {{ "hasn't" if unconfirmed_users == 1 else "haven't" }} confirmed their email yet. {% endif %}Review on the Users page →</span></a>{% endif %}
+{% set fav_rows = rows|selectattr('fav')|list %}
+<section class="card" id="favs">
+  <h2>Favourite Shows</h2>
+  <div class="mut">Your shows - go to <a href="/account#favs">your listener page</a> to change these</div>
+  {% if favs %}<div class="row fav-chips" style="margin:8px 0 10px">{% for f in favs %}<button type="button" class="chip fav-pick" data-show="{{ f }}" aria-pressed="false" title="Show only this show (tap more to add them)">★ {{ f }}</button>{% endfor %}</div>{% endif %}
+  {% if not favs %}<p class="fav-empty">Its lonely in the club, <a href="/account#favs">go add some favourites</a> 🪩</p>{% else %}
+  <div class="lt-list auto fav-list">
+    {% for r in fav_rows %}{{ lib_row(r) }}{% endfor %}
+    <div id="fav-new"></div>
+    <p class="mut" id="fav-none" style="padding:12px"{% if fav_rows %} hidden{% endif %}>Nothing from these shows yet.</p>
+  </div>{% endif %}
+</section>
+<script>window.FAVS = {{ favs|tojson }}; window.PICKER = {{ picker|tojson }};</script>
+<script>
+// Tap favourite show chips to filter the list to those shows; none picked = all of them.
+(() => {
+  const box = document.getElementById("favs"); if (!box) return;
+  const picked = new Set();
+  window.favFilter = () => {
+    let n = 0;
+    box.querySelectorAll(".fav-list .lt-row").forEach(r => { const show = !picked.size || picked.has(r.dataset.show); r.hidden = !show; n += show ? 1 : 0; });
+    const none = document.getElementById("fav-none");
+    if (none) { none.hidden = n > 0; none.textContent = picked.size ? "Nothing from the shows you picked yet." : "Nothing from these shows yet."; }
+  };
+  box.addEventListener("click", ev => {
+    const b = ev.target.closest(".fav-pick"); if (!b) return;
+    const s = b.dataset.show; picked.has(s) ? picked.delete(s) : picked.add(s);
+    b.classList.toggle("on", picked.has(s)); b.setAttribute("aria-pressed", picked.has(s));
+    window.favFilter();
+  });
+})();
+</script>
+<section class="card" id="library">
+  <div class="card-head"><div><h2>Available Episodes</h2><div class="mut" id="lib-meta">{{ rows|length }} episode{{ '' if rows|length == 1 else 's' }}</div></div></div>
+  <div class="row lt-tools">
+    <input type="text" id="lib-q" placeholder="Search show or artist…" style="flex:1;min-width:180px">
+    <select id="lib-sort" style="width:auto"><option value="rel">Latest released</option><option value="dl">Latest downloaded</option></select>
+    <label class="mut" style="white-space:nowrap" title="{{ 'Only episodes a user asked for' if is_admin else 'Only episodes you asked for' }}"><input type="checkbox" id="lib-req"> Requested</label>
+  </div>
+  <div class="lt-list auto" id="lib">
+{% for r in rows %}{{ lib_row(r) }}{% endfor %}
+  <p class="mut" id="lib-none" style="padding:12px"{% if rows %} hidden{% endif %}>{{ 'None yet.' if not rows else 'Nothing matches.' }}</p>
+  </div>
+</section>
+<script>(() => {   // search and the Requested filter for the list above
+  const q = document.getElementById("lib-q"), req = document.getElementById("lib-req"), rows = [...document.querySelectorAll("#lib .lib-row")];
+  const total = rows.length, none = document.getElementById("lib-none"), meta = document.getElementById("lib-meta");
+  const f = () => { const t = q.value.trim().toLowerCase(); let n = 0;
+    rows.forEach(r => { const show = (!t || r.dataset.q.includes(t)) && (!req.checked || !!r.dataset.req); r.hidden = !show; n += show ? 1 : 0; });
+    meta.textContent = (n === total ? "" : `${n} of `) + `${total} episode${total === 1 ? "" : "s"}`;
+    none.hidden = n > 0; none.textContent = total ? "Nothing matches." : "{{ 'None yet.' if is_admin else 'No episodes are ready yet.' }}"; };
+  const sort = document.getElementById("lib-sort"), list = document.getElementById("lib");
+  const order = () => { const k = sort.value;
+    rows.sort((a, b) => k === "dl" ? (+b.dataset.dl || 0) - (+a.dataset.dl || 0)
+                                   : b.dataset.rel.localeCompare(a.dataset.rel) || (+b.dataset.dl || 0) - (+a.dataset.dl || 0));
+    rows.forEach(r => list.insertBefore(r, none));
+    try { localStorage.setItem("libSort", k); } catch (e) {} };
+  try { sort.value = localStorage.getItem("libSort") || "rel"; } catch (e) {}
+  if (!sort.value) sort.value = "rel";
+  q.oninput = f; req.onchange = f; sort.onchange = order; order(); f();
+  const api = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json",
+    "X-CSRF": document.querySelector("meta[name=csrf]").content }, body: JSON.stringify(body) }).then(r => r.json());
+  document.addEventListener("click", async e => {
+    const b = e.target.closest("[data-like]"); if (!b) return;   // 👀 like: count only, never who
+    const on = !b.classList.contains("on"), r = await api("/api/like", { pid: b.dataset.like, on });
+    if (r.error) return;
+    document.querySelectorAll(`[data-like="${b.dataset.like}"]`).forEach(x => {
+      x.classList.toggle("on", on); x.querySelector("span").textContent = r.likes || "";
+      x.title = on ? "You like this. Tap to undo" : "Like this mix"; });
+  });
+})();</script>
 
-<div class="card"><h2>Recent mixes</h2>
-<div class="jobs">
-{% for j in jobs %}
-  <a href="/job/{{ j.id }}{{ '/process' if j.process.state not in ('idle',) else '' }}">
-    <span>{{ j.mix.artist }} <span class="mut">· {{ j.mix.album }}</span></span>
-    <span class="pill {{ 'done' if j.process.state == 'done' }}">{{ {'idle':'not started','waiting':'waiting','running':'processing','done':'done','failed':'failed','cancelled':'cancelled'}[j.process.state] }}</span>
-  </a>
-{% else %}<p class="mut">None yet.</p>{% endfor %}
-</div></div>
+
+{% if is_admin %}
+<section class="card" id="requests" hidden>
+  <div class="card-head"><div><h2>User Requests</h2><div class="mut">Approving queues the episode and splits it. The user is emailed when it's ready. Requests nobody acts on drop off after 30 days, or when BBC stops offering the episode.</div></div></div>
+  <div id="rq-list"></div>
+</section>
+{% if allow_fetch %}
+<section class="card" id="latest">
+  <div class="card-head"><div><h2>Request an Episode</h2><div class="mut" id="lt-meta">Loading…</div></div>
+    <button id="lt-refresh" title="Fetch the list again from BBC">Refresh</button></div>
+  <div class="row lt-tools">
+    <select id="lt-show" style="width:auto;max-width:100%" hidden><option value="">Latest episodes</option></select>
+    <input type="text" id="lt-q" placeholder="Search show, title or artist…" style="flex:1;min-width:180px">
+    <select id="lt-sort" style="width:auto"><option value="new">Newest first</option><option value="exp">Expiring soonest</option></select>
+    <label class="mut" style="white-space:nowrap"><input type="checkbox" id="lt-hide" checked> Hide Available</label>
+  </div>
+  <div class="lt-list" id="lt-list"></div>
+  <div id="lt-err"></div>
+  <div class="row" style="margin-top:10px">
+    <span class="mut" id="lt-count"></span><span class="spacer"></span>
+    <label class="mut"><input type="checkbox" id="lt-process" checked> Auto process with defaults</label>
+    <button id="lt-hidebtn" disabled>Hide</button>
+    <button id="lt-queue" disabled>Queue selected</button>
+  </div>
+</section>
+
+<section class="card" id="queue" hidden>
+  <div class="card-head"><div><h2>Queue</h2><div class="mut">Downloads run one after another, even with this page closed.</div></div>
+    <button id="q-start" title="Retry anything that failed and make sure the queue is running">Start queue</button></div>
+  <div id="q-list"></div>
+</section>
+{% endif %}
+
+<form class="card" id="new" method="post" action="/new" enctype="multipart/form-data">
+  <div class="card-head"><div><h2>Add unlisted</h2><div class="mut">An episode that isn't in the list above. You'll check the details before anything is downloaded.</div></div></div>
+  {% if error %}<div class="warn">{{ error }}</div><script>addEventListener("DOMContentLoaded", () => document.getElementById("new").scrollIntoView())</script>{% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  {% if allow_fetch %}
+  <label class="field"><span>BBC Sounds episode link</span>
+    <input type="text" name="url" id="url" placeholder="&lt;Paste Here&gt;"></label>
+  <p class="mut">or upload the saved page (in Safari: File → Save As, Format: Page Source)</p>
+  {% else %}<p class="mut">Upload the saved BBC Sounds page (in Safari: File → Save As, Format: Page Source)</p>{% endif %}
+  <input type="file" name="html" accept=".html,.htm">
+  <label class="field" style="margin-top:14px"><span>Audio (optional)</span></label>
+  <p class="mut" style="margin-top:-6px">Leave empty to download it from BBC on the next page, or upload an mp3/m4a you already have.</p>
+  <input type="file" name="audio" accept="audio/*,.m4a,.mp3">
+  <div class="row" style="margin-top:14px"><span class="spacer"></span>
+    <label class="mut" title="Queue it to download and split straight away, instead of opening its details first"><input type="checkbox" name="auto" value="1" checked> Auto process with defaults</label>
+    <button class="primary">Go</button></div>
+</form>
+{% endif %}
+
+
+{% if is_admin %}<dialog id="del-dlg">
+  <h2>Delete this mix?</h2>
+  <p id="del-name"></p>
+  <p class="warn">This removes its edits and downloaded audio from Mixmaster. It can't be undone.</p>
+  <label id="del-files-wrap"><input type="checkbox" id="del-files"> Also delete the saved files in <code id="del-out"></code></label>
+  <div class="row" style="margin-top:16px"><span class="spacer"></span>
+    <button id="del-cancel">Cancel</button><button class="primary danger-fill" id="del-ok">Delete</button></div>
+</dialog>
+<script src="{{ url_for('static', filename='home.js') }}?v=16"></script>
+{% else %}
+<section class="card" id="ask">
+  <div class="card-head"><div><h2>Request an Episode</h2><div class="mut" id="v-meta">Loading the latest episodes…</div></div></div>
+  <div class="row" style="margin-bottom:8px">
+    <select id="v-show" style="width:auto;max-width:100%" hidden><option value="">Latest episodes</option></select>
+    <input type="text" id="v-q" placeholder="Search show or title…" style="flex:1;min-width:180px"></div>
+  <div class="lt-list" id="v-list"></div>
+  <div class="row" style="margin-top:10px">
+    <input type="text" id="v-url" placeholder="…or paste a BBC Sounds episode link" style="flex:1;min-width:200px">
+    <button id="v-url-go">Request</button></div>
+  <div id="v-msg"></div>
+</section>
+<script src="{{ url_for('static', filename='viewer.js') }}?v=9"></script>
+{% endif %}
 {% endblock %}

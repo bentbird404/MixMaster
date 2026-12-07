@@ -3,7 +3,8 @@
 {% block body %}
 <h1>Settings</h1>
 
-<form class="card" method="post">
+<form class="card" method="post" action="/settings">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
   <div class="card-head"><h2>Processing</h2>{% if saved %}<span class="ok">✓ Saved</span>{% endif %}</div>
   {% if error %}<div class="warn">{{ error }}</div>{% endif %}
   <label class="field"><span>Save folder</span>
@@ -23,8 +24,79 @@
     </select></label>
   <label class="field"><span>Default genre for new mixes</span>
     <input type="text" name="default_genre" value="{{ s.default_genre }}"></label>
+  <h3>Latest episodes list</h3>
+  <label class="field"><span>BBC Sounds list page</span>
+    <input type="text" name="latest_url" value="{{ s.latest_url }}"></label>
+  <label class="field"><span>Pages to read</span>
+    <select name="latest_pages">{% for n in range(1, 6) %}<option {{ 'selected' if s.latest_pages|string == n|string }}>{{ n }}</option>{% endfor %}</select></label>
+  <p class="mut" style="margin-top:-4px">Any BBC Sounds category page works, for example another genre. The list is cached for an hour; Refresh on the home page fetches it again.</p>
   <button class="primary">Save</button>
 </form>
+
+<form class="card" id="requests" method="post" action="/settings/requests">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="value" value="{{ 'off' if approve_requests else 'on' }}">
+  <div class="card-head"><h2>Episode requests</h2>{% if req_msg %}<span class="ok">✓ {{ req_msg }}</span>{% endif %}</div>
+  <div class="row"><span style="flex:1"><b>Approve requests:</b> {{ 'On' if approve_requests else 'Off' }}<br>
+    <span class="mut">{{ "Listeners' requests wait on the home page for you to approve or decline. Hosts' requests (set on the Users page) are queued straight away." if approve_requests else "Everyone's requests are queued to download and split straight away. You still get an email for each one." }}</span></span>
+    <button class="{{ '' if approve_requests else 'go' }}">{{ 'Turn off' if approve_requests else 'Turn on' }}</button></div>
+</form>
+
+<form class="card" id="shows" method="post" action="/settings/shows">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <div class="card-head"><h2>Show picker</h2>{% if shows_msg %}<span class="ok">✓ {{ shows_msg }}</span>{% endif %}</div>
+  <p class="mut">Shows listed here get their own entry in the dropdown on Request an Episode, so you and your users can pick from all of a show's available episodes, not just the latest list. Paste BBC Sounds show links (like <code>https://www.bbc.co.uk/sounds/brand/m001qng7</code>), one per line. A show's page is only read when someone picks it.</p>
+  <textarea name="shows" rows="6" style="width:100%;font-family:inherit">{% for sh in picker %}https://www.bbc.co.uk/sounds/brand/{{ sh.brand }}{% if sh.title %}   {{ sh.title }}{% endif %}
+{% endfor %}</textarea>
+  <div class="row" style="margin-top:8px"><span class="mut">{% set unnamed = picker|selectattr('title', 'equalto', '')|list %}{% if unnamed %}Looking up {{ unnamed|length }} show name{{ '' if unnamed|length == 1 else 's' }}; refresh in a minute.{% endif %}</span><span class="spacer"></span><button class="primary">Save</button></div>
+</form>
+
+<section class="card" id="auto">
+  <div class="card-head"><h2>Auto-download</h2>{% if auto_msg %}<span class="ok">✓ {{ auto_msg }}</span>{% endif %}</div>
+  <p class="mut">New episodes of these shows are queued and split with the default output on the schedule below ({{ tz }}). Only episodes released on or after the day a show is added are fetched. When a check finds several, they're queued 2 minutes apart.</p>
+  {% if auto_error %}<div class="warn">{{ auto_error }}</div>{% endif %}
+  {% if auto.shows %}<table class="users"><tr><th>Show</th><th>Since</th><th></th></tr>
+  {% for sh in auto.shows %}<tr><td>{{ sh.title }}</td><td class="mut">{{ sh.added }}</td>
+    <td><form method="post" action="/settings/auto"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="remove"><input type="hidden" name="show" value="{{ sh.title }}">
+      <button class="icon danger">Remove</button></form></td></tr>{% endfor %}</table>
+  {% else %}<p class="mut">No shows yet.</p>{% endif %}
+  <form method="post" action="/settings/auto" class="row" style="margin-top:10px">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="action" value="add">
+    <input type="hidden" name="brand" id="auto-brand">
+    <select id="auto-pick" style="flex:1;min-width:200px">
+      <option value="">Choose a show…</option>
+      {% set have = auto.shows|map(attribute='title')|list %}
+      {% if picker %}<optgroup label="Show picker">{% for sh in picker if sh.title and sh.title not in have %}<option value="{{ sh.brand }}">{{ sh.title }}</option>{% endfor %}</optgroup>{% endif %}
+      <optgroup label="From the latest list" id="auto-latest"></optgroup>
+      <option value="*">Other (type a name)…</option>
+    </select>
+    <input type="text" name="show" id="auto-show" placeholder="Show name, e.g. Radio 1's Essential Mix" style="flex:1;min-width:200px" hidden>
+    <button>Add show</button></form>
+  <form method="post" action="/settings/auto" class="row" style="margin-top:10px">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label class="mut">Check <select name="every" style="width:auto">{% for h in [24, 12, 8, 6, 4, 3, 2] %}<option value="{{ h }}" {{ 'selected' if (auto.every or 24)|int == h }}>{{ 'once a day' if h == 24 else 'every ' ~ h ~ ' hours' }}</option>{% endfor %}</select></label>
+    <label class="mut">starting at <input type="time" name="time" value="{{ auto.time }}" style="width:auto"></label>
+    <button name="action" value="time">Save</button><span class="spacer"></span>
+    <button name="action" value="run" title="Check for new episodes now">Check now</button></form>
+  <p class="mut">Next check: {{ next_auto.strftime('%a %d %b, %H:%M') }}.{% if auto.last_run %} Last check ({{ auto.last_run|int|datetime }}): {{ auto.last_result }}{% else %} It hasn't run yet.{% endif %}</p>
+</section>
+<script>
+(() => {
+  const pick = document.getElementById("auto-pick"), name = document.getElementById("auto-show"), brand = document.getElementById("auto-brand");
+  const taken = new Set([...pick.querySelectorAll("option")].map(o => o.textContent).concat({{ have|tojson }}));
+  fetch("/api/shows").then(r => r.json()).then(list => {
+    document.getElementById("auto-latest").innerHTML = list.filter(([t]) => !taken.has(t))
+      .map(([t, b]) => `<option value="${(b || "").replace(/"/g, "&quot;")}" data-t="${t.replace(/"/g, "&quot;")}">${t.replace(/</g, "&lt;")}</option>`).join("");
+  }).catch(() => {});
+  pick.onchange = () => {
+    const o = pick.selectedOptions[0], other = pick.value === "*";
+    name.hidden = !other; name.required = other;
+    name.value = other ? "" : (o.dataset.t || (pick.value ? o.textContent : ""));
+    brand.value = other ? "" : pick.value;
+  };
+})();
+</script>
 
 <section class="card">
   <div class="card-head"><h2>VPN</h2><button id="vpn-switch">Switch server</button></div>
@@ -34,7 +106,7 @@
 
 <section class="card" id="vpn-edit">
   <h2>Change VPN provider or key</h2>
-  <p class="mut">Saving writes these to <code>control/vpn.env</code> in {{ deploy_dir }} and restarts the app and VPN (about 30–60 seconds). Anyone who can open this page can change them, so keep the app on your home network.</p>
+  <p class="mut">Saving writes these to <code>control/vpn.env</code> in {{ deploy_dir }} and restarts the app and VPN (about 30–60 seconds). Only the admin can open this page.</p>
   <label class="field"><span>Provider</span><select id="prov"></select></label>
   <div id="prov-how"></div>
   <div id="prov-fields"></div>
@@ -44,6 +116,35 @@
   <div class="row"><span class="mut">Provider details change; if it doesn't connect, check the <a id="prov-wiki" target="_blank" rel="noopener">gluetun page for this provider</a>.</span>
     <span class="spacer"></span><button class="primary" id="vpn-save">Save and restart</button></div>
 </section>
+<section class="card" id="logs">
+  <div class="card-head"><div><h2>Logs</h2><div class="mut" id="log-meta">Newest first. Links and passwords are hidden.</div></div><button id="log-refresh">Refresh</button></div>
+  <div class="row lt-tools">
+    <select id="log-level" style="width:auto"><option value="INFO">Everything</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option></select>
+    <input type="text" id="log-q" placeholder="Search, e.g. queue, email, auto-download, a job id…" style="flex:1;min-width:180px">
+    <label class="mut" style="white-space:nowrap"><input type="checkbox" id="log-live"> Live</label>
+  </div>
+  <pre id="log-box" class="logbox">Loading…</pre>
+</section>
+<script>
+(() => {
+  const box = document.getElementById("log-box"), lvl = document.getElementById("log-level"), q = document.getElementById("log-q"),
+        live = document.getElementById("log-live"), meta = document.getElementById("log-meta");
+  const e = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  let t = null, timer = null;
+  async function load() {
+    try {
+      const r = await (await fetch(`/api/logs?level=${lvl.value}&q=${encodeURIComponent(q.value.trim())}`, { cache: "no-store" })).json();
+      box.innerHTML = r.lines.length ? r.lines.map(l => `<div class="ll ${l.lvl.toLowerCase()}">${e(l.text)}</div>`).join("") : "Nothing logged that matches.";
+      meta.textContent = `${r.lines.length}${r.lines.length >= 500 ? "+" : ""} lines, newest first · updated ${new Date().toLocaleTimeString()}. Links and passwords are hidden.`;
+    } catch (err) { box.textContent = "Couldn't load the logs: " + err.message; }
+  }
+  document.getElementById("log-refresh").onclick = load;
+  lvl.onchange = load;
+  q.oninput = () => { clearTimeout(t); t = setTimeout(load, 300); };
+  live.onchange = () => { clearInterval(timer); if (live.checked) timer = setInterval(load, 5000); };
+  load();
+})();
+</script>
 
 <script>
 const PROVIDERS = {
