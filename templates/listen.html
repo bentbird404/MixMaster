@@ -17,6 +17,7 @@
       <button id="fwd" title="Forward 10 seconds">+10s</button><button id="next" title="Next track"><span class="lbl">Next </span>⏭</button>
       <span class="spacer"></span>
       {% if is_admin %}<button id="add-here" title="Add a track starting at the current position">+ Track starts here</button>{% endif %}
+      {% if job.process.state == 'done' and pid %}<button class="ibtn like{{ ' on' if liked }}" data-like="{{ pid }}" title="{{ 'You like this. Tap to undo' if liked else 'Like this mix' }}">🎧<span>{{ likes or '' }}</span></button>{% endif %}
       {% if job.process.state == 'done' %}<a class="ibtn" href="/job/{{ job.id }}/zip" title="Download zip">{% include "icon_download.svg" %}</a>{% endif %}
     </div>
   </div>
@@ -32,4 +33,13 @@
 </section>
 <script>const JOB_ID = {{ job.id|tojson }}, IS_ADMIN = {{ 'true' if is_admin else 'false' }};</script>
 <script src="{{ url_for('static', filename='listen.js') }}?v=5"></script>
+<script>document.addEventListener("click", async e => {   // 🎧 like: count only, never who
+  const b = e.target.closest("[data-like]"); if (!b) return;
+  const on = !b.classList.contains("on");
+  const r = await fetch("/api/like", { method: "POST", headers: { "Content-Type": "application/json",
+    "X-CSRF": document.querySelector("meta[name=csrf]").content }, body: JSON.stringify({ pid: b.dataset.like, on }) }).then(r => r.json());
+  if (r.error) return;
+  b.classList.toggle("on", on); b.querySelector("span").textContent = r.likes || "";
+  b.title = on ? "You like this. Tap to undo" : "Like this mix";
+});</script>
 {% endblock %}

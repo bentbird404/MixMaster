@@ -138,7 +138,9 @@ def listen_page(jid):
     job = _job(jid)
     if job["audio"]["state"] != "ready":
         return redirect(url_for("job_page", jid=jid))
-    return render_template("listen.html", job=job)
+    pid = job["source"].get("episode_pid") or ""
+    who = auth.likes().get(pid, [])
+    return render_template("listen.html", job=job, pid=pid, likes=len(who), liked=(g.get("user") or "admin") in who)
 
 
 @app.get("/job/<jid>/process")
