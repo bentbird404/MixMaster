@@ -117,7 +117,7 @@ $("#fwd").onclick = () => audio.currentTime = Math.min(dur(), audio.currentTime 
 $("#prev").onclick = () => { const i = currentIndex(audio.currentTime);
   const tgt = i > 0 && audio.currentTime - tracks[i].start < 3 ? i - 1 : Math.max(0, i); if (tracks[tgt]) audio.currentTime = tracks[tgt].start; };
 $("#next").onclick = () => { const i = currentIndex(audio.currentTime); if (tracks[i + 1]) audio.currentTime = tracks[i + 1].start; };
-if (IS_ADMIN) {
+if (IS_ADMIN && $("#add-here")) {
   $("#add-here").onclick = () => {
     if (editing >= 0) return;
     const t = Math.floor(audio.currentTime);

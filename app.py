@@ -130,7 +130,9 @@ def _queue_and_home(pid, title=""):
 @app.get("/job/<jid>")
 def job_page(jid):
     job = _job(jid)
-    return render_template("job.html", job=job, settings=settings.get())
+    mine = [t["key"] for t in auth.liked_tracks() if t["job"] == job["id"]]
+    return render_template("job.html", job=job, settings=settings.get(), liked_tracks=mine,
+                           pid_key=job["source"].get("episode_pid") or job["id"])
 
 
 @app.get("/job/<jid>/listen")

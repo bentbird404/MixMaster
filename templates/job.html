@@ -5,7 +5,7 @@
 <h1 id="hdr-artist">{{ job.mix.artist }}</h1>
 <div class="mut"><span id="hdr-album">{{ job.mix.album }}</span> · <a href="{{ job.source.page_url }}" target="_blank" rel="noopener">BBC page</a></div>
 </div><span class="spacer"></span>
-{% if job.audio.state == 'ready' %}<a class="btn" href="/job/{{ job.id }}/listen">▶ Listen and edit</a>{% endif %}</div>
+{% if job.audio.state == 'ready' %}<a class="btn" href="/job/{{ job.id }}/listen" title="The player everyone sees">Simple mode</a>{% endif %}</div>
 
 <!-- 1. Mix information -->
 <section class="card" id="mix">
@@ -52,6 +52,7 @@
   <div class="row"><a class="btn" id="cue-dl">Download</a><button onclick="this.closest('dialog').close()">Close</button></div></div>
   <pre class="cue" id="cue-text"></pre></dialog>
 
-<script>const JOB_ID = {{ job.id|tojson }};</script>
-<script src="{{ url_for('static', filename='job.js') }}?v=2"></script>
+<script>const JOB_ID = {{ job.id|tojson }}, CAN_LIKE = {{ 'true' if job.process.state == 'done' else 'false' }},
+  PID_KEY = {{ pid_key|tojson }}, LIKED_TRACKS = new Set({{ liked_tracks|tojson }});</script>
+<script src="{{ url_for('static', filename='job.js') }}?v=3"></script>
 {% endblock %}
