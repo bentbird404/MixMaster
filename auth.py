@@ -32,7 +32,7 @@ SECRET_FILE = os.path.join(STATE, "secret_key")
 # endpoints anyone may reach, and the ones a viewer may reach
 PUBLIC = {"login", "login_otp", "signup", "confirm", "static", "healthz"}
 VIEWER = {"index", "logout", "account", "listen_page", "audio", "art", "zipped", "api_job",
-          "api_latest", "api_show", "api_picker", "api_favourite", "api_requests", "api_request_add"}
+          "api_latest", "api_show", "api_picker", "api_favourite", "api_like", "api_requests", "api_request_add"}
 VIEWER_JOB = {"listen_page", "audio", "art", "zipped", "api_job"}   # only finished mixes
 
 MAX_FAILS, WINDOW = 5, 15 * 60        # 5 wrong tries per 15 minutes, per IP and per name
@@ -436,6 +436,30 @@ def set_favourite(show, on, name=None):
         d[name] = f
         _write_json(FAVS, d)
     return f
+
+
+LIKES = os.path.join(os.path.dirname(USERS), "likes.json")
+
+
+def likes():
+    """{episode pid: [users]}. Only counts (and your own like) are ever shown."""
+    try:
+        return json.load(open(LIKES, encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def set_like(pid, on, name=None):
+    name = name or g.get("user") or "admin"
+    with _ulock:
+        d = likes()
+        who = [u for u in d.get(pid, []) if u != name] + ([name] if on else [])
+        if who:
+            d[pid] = who
+        else:
+            d.pop(pid, None)
+        _write_json(LIKES, d)
+    return len(who)
 
 
 def delete_user(name):

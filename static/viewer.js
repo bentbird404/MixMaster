@@ -14,7 +14,7 @@ const ICON = {
 };
 let eps = [], mine = [];
 const FAV = new Set(window.FAVS || []);
-const star = show => show ? `<button class="ibtn star${FAV.has(show) ? " on" : ""}" data-fav="${esc(show)}" title="${FAV.has(show) ? "Remove from" : "Add to"} favourites">${FAV.has(show) ? "★" : "☆"}</button>` : "";
+let favEps = [];   // requestable episodes of your favourite shows
 
 function actions(job, status, pid) {
   if (job) return `<a class="ibtn" href="/job/${esc(job)}/listen" title="Listen">${ICON.play}</a><a class="ibtn" href="/job/${esc(job)}/zip" title="Download zip">${ICON.download}</a>`;
@@ -25,7 +25,7 @@ function actions(job, status, pid) {
 const row = (e, act) => `<div class="lt-row">
     <img class="thumb" loading="lazy" src="${esc(e.image)}" alt="" onerror="this.style.visibility='hidden'">
     <div class="lt-main"><b>${esc(e.show || "Episode")}</b><div>${esc(e.title)}</div><div class="mut">${esc(e.released)}${e.airs ? ` · airs ${new Date(e.airs + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}</div></div>
-    <div class="lt-side icons">${star(e.show)}${act}</div></div>`;
+    <div class="lt-side icons">${act}</div></div>`;
 
 function render() {
   const q = $("#v-q").value.trim().toLowerCase();
@@ -38,14 +38,14 @@ function render() {
   $("#v-meta").textContent = `${list.length === all.length ? "" : list.length + " of "}${all.length} episodes`;
   $("#v-list").innerHTML = list.map(e => row(e, actions(e.job, e.requested, e.pid))).join("")
     || `<p class="mut" style="padding:12px">${all.length ? "Nothing matches." : "No episodes."}</p>`;
-  // favourites: episodes of starred shows you can still ask for (from the latest list)
-  if ($("#fav-new") && !$("#v-show").value) {
-    const want = eps.filter(e => FAV.has(e.show) && !e.job);
+  if ($("#fav-new")) {
+    const seen = new Set(), want = favEps.concat(eps).filter(e => FAV.has(e.show) && !e.job && !seen.has(e.pid) && seen.add(e.pid))
+      .sort((a, b) => (b.released || "").localeCompare(a.released || ""));
     $("#fav-new").innerHTML = want.map(e => row(e, actions(e.job, e.requested, e.pid))).join("");
-    if (want.length && $("#fav-none")) $("#fav-none").hidden = true;
+    if (want.length) $("#fav-none").hidden = true;
   }
   document.querySelectorAll("#v-list [data-req], #fav-new [data-req]").forEach(b => b.onclick = () => {
-    const e = eps.find(x => x.pid === b.dataset.req); b.disabled = true; ask({ pid: e.pid, title: e.title, show: e.show });
+    const e = eps.concat(favEps).find(x => x.pid === b.dataset.req); b.disabled = true; ask({ pid: e.pid, title: e.title, show: e.show });
   });
 }
 async function ask(body) {
@@ -61,6 +61,8 @@ async function load() {
     const d = await (await fetch(show ? `/api/show/${encodeURIComponent(show)}` : "/api/latest")).json(); eps = d.episodes || [];
     if (show && d.show) $("#v-show").selectedOptions[0].textContent = d.show;
   } catch (e) { $("#v-meta").textContent = "Couldn't load the list"; }
+  const brands = (window.PICKER || []).filter(p => FAV.has(p.title)).map(p => p.brand);
+  favEps = (await Promise.all(brands.map(b => fetch(`/api/show/${b}`).then(r => r.json()).then(d => d.episodes || []).catch(() => [])))).flat();
   mine = await (await fetch("/api/requests")).json().catch(() => []);
   render();
 }

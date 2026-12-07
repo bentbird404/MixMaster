@@ -47,8 +47,6 @@ function haveBadge(e) {
   return e.queued ? `<span class="badge queued">${e.queued === "waiting" ? "queued" : esc(e.queued)}</span>` : "";
 }
 // Saved episodes and ones already on their way can't be queued; failed or unfinished ones can.
-const FAV = new Set(window.FAVS || []);
-const star = show => show ? `<button class="ibtn star sm${FAV.has(show) ? " on" : ""}" data-fav="${esc(show)}" title="${FAV.has(show) ? "Remove from" : "Add to"} favourites">${FAV.has(show) ? "★" : "☆"}</button>` : "";
 const canQueue = e => !(e.job && e.job.process === "done") && !(e.queued && e.queued !== "failed");
 const canPick = e => canQueue(e) || e.hidden;   // hidden ones can always be picked, to unhide them
 
@@ -60,7 +58,7 @@ function renderLatest() {
       ${canPick(e) ? `<label class="pick" title="Select to queue or hide"><input type="checkbox" data-sel="${esc(e.pid)}" ${selected.has(e.pid) ? "checked" : ""}></label>` : `<span class="pick"></span>`}
       <img class="thumb" loading="lazy" src="${esc(e.image)}" alt="">
       <div class="lt-main"><b>${esc(e.show)}</b><div>${esc(e.title)}</div><div class="mut">${esc(e.synopsis)}</div></div>
-      <div class="lt-side"><span class="mut">${esc(e.released)}${airs(e)}${e.duration ? " · " + mins(e.duration) : ""}</span>${expiryBadge(e.days_left)}${haveBadge(e)}${e.hidden ? `<span class="badge" title="Users can't see or request it">hidden</span>` : ""}${star(e.show)}</div>
+      <div class="lt-side"><span class="mut">${esc(e.released)}${airs(e)}${e.duration ? " · " + mins(e.duration) : ""}</span>${expiryBadge(e.days_left)}${haveBadge(e)}${e.hidden ? `<span class="badge" title="Users can't see or request it">hidden</span>` : ""}</div>
     </div>`).join("") || `<p class="mut" style="padding:12px">${latest.episodes.length ? "Nothing matches." : "No episodes yet."}</p>`;
   $("#lt-count").textContent = eps.length !== latest.episodes.length ? `Showing ${eps.length} of ${latest.episodes.length}` : "";
   list.querySelectorAll("[data-sel]").forEach(cb => cb.onchange = () => { cb.checked ? selected.add(cb.dataset.sel) : selected.delete(cb.dataset.sel); updateQueueBtn(); });

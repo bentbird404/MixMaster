@@ -5,7 +5,7 @@
     <img class="thumb" loading="lazy" src="/job/{{ j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
     <a class="lt-main" href="{{ ('/job/' ~ j.id) if is_admin else ('/job/' ~ j.id ~ '/listen') }}"><b>{{ r.show }}</b><div>{{ r.artist }}</div><div class="mut">{{ r.date }}{% if r.requested %}<span class="req-inline"> · Requested</span>{% endif %}{% if r.date %} · {% endif %}{{ j|edition }}</div></a>
     <span class="lt-side icons">
-      <button class="ibtn star{{ ' on' if r.fav }}" data-fav="{{ r.bbc_show }}" title="{{ 'Remove ' ~ r.bbc_show ~ ' from favourites' if r.fav else 'Add ' ~ r.bbc_show ~ ' to favourites' }}">{{ '★' if r.fav else '☆' }}</button>
+      <button class="ibtn like{{ ' on' if r.liked }}" data-like="{{ r.pid }}" title="{{ 'You like this. Tap to undo' if r.liked else 'Like this mix' }}">🎧<span>{{ r.likes or '' }}</span></button>
       {% if r.requested %}<span class="pill req req-side">Requested</span>{% endif %}
       {% if is_admin and j.process.state != 'done' %}<span class="pill">{% if j.process.state in ('waiting','running') %}processing{% elif j.audio.state == 'downloading' %}downloading{% elif j.audio.state == 'ready' %}audio ready{% else %}not downloaded{% endif %}</span>{% endif %}
       {% if j.audio.state == 'ready' %}<a class="ibtn" href="/job/{{ j.id }}/listen" title="Listen">{% include "icon_play.svg" %}</a>{% else %}<span class="ibtn off" title="Download the audio to listen">{% include "icon_play.svg" %}</span>{% endif %}
@@ -19,14 +19,21 @@
   <b>{{ pending_users }} user{{ '' if pending_users == 1 else 's' }} waiting for approval</b>
   <span class="mut">{% if unconfirmed_users %}{{ unconfirmed_users }} {{ "hasn't" if unconfirmed_users == 1 else "haven't" }} confirmed their email yet. {% endif %}Review on the Users page →</span></a>{% endif %}
 {% set fav_rows = rows|selectattr('fav')|list %}
-<section class="card" id="favs"{% if not favs %} hidden{% endif %}>
-  <div class="card-head"><div><h2>Favourites</h2><div class="mut">{{ favs|join(' · ') }}</div></div></div>
-  <div class="lt-list auto fav-list">
+<section class="card" id="favs">
+  <div class="card-head"><div><h2>Favourite Shows</h2><div class="mut">{{ 'Your shows: ready to play, and episodes you can ask for.' if favs else 'Pick shows you like to keep their episodes here at the top.' }}</div></div></div>
+  <div class="row fav-chips">
+    {% for f in favs %}<span class="chip">★ {{ f }} <button class="chip-x" data-unfav="{{ f }}" title="Remove {{ f }}">✕</button></span>{% endfor %}
+    <select id="fav-add" style="width:auto;max-width:100%"><option value="">+ Add a show…</option>
+      {% for n in all_shows if n not in favs %}<option>{{ n }}</option>{% endfor %}</select>
+  </div>
+  {% if favs %}
+  <div class="lt-list auto fav-list" style="margin-top:10px">
     {% for r in fav_rows %}{{ lib_row(r) }}{% endfor %}
     <div id="fav-new"></div>
-    {% if not fav_rows %}<p class="mut" id="fav-none" style="padding:12px">Nothing ready from your favourite shows yet.</p>{% endif %}
-  </div>
+    <p class="mut" id="fav-none" style="padding:12px"{% if fav_rows %} hidden{% endif %}>Nothing from these shows yet.</p>
+  </div>{% endif %}
 </section>
+<script>window.FAVS = {{ favs|tojson }}; window.PICKER = {{ picker|tojson }};</script>
 <section class="card" id="library">
   <div class="card-head"><div><h2>Available Episodes</h2><div class="mut" id="lib-meta">{{ rows|length }} episode{{ '' if rows|length == 1 else 's' }}</div></div></div>
   <div class="row lt-tools">
@@ -55,15 +62,22 @@
   try { sort.value = localStorage.getItem("libSort") || "rel"; } catch (e) {}
   if (!sort.value) sort.value = "rel";
   q.oninput = f; req.onchange = f; sort.onchange = order; order(); f();
-  document.addEventListener("click", async e => {   // ☆: add or remove a show from your favourites
-    const b = e.target.closest("[data-fav]"); if (!b) return;
-    b.disabled = true;
-    await fetch("/api/favourites", { method: "POST", headers: { "Content-Type": "application/json",
-      "X-CSRF": document.querySelector("meta[name=csrf]").content }, body: JSON.stringify({ show: b.dataset.fav, on: !b.classList.contains("on") }) });
-    location.reload();
+  const api = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json",
+    "X-CSRF": document.querySelector("meta[name=csrf]").content }, body: JSON.stringify(body) }).then(r => r.json());
+  document.getElementById("fav-add").onchange = async e => { if (!e.target.value) return;
+    await api("/api/favourites", { show: e.target.value, on: true }); location.reload(); };
+  document.addEventListener("click", async e => {
+    const x = e.target.closest("[data-unfav]");
+    if (x) { await api("/api/favourites", { show: x.dataset.unfav, on: false }); location.reload(); return; }
+    const b = e.target.closest("[data-like]"); if (!b) return;   // 🎧 like: count only, never who
+    const on = !b.classList.contains("on"), r = await api("/api/like", { pid: b.dataset.like, on });
+    if (r.error) return;
+    document.querySelectorAll(`[data-like="${b.dataset.like}"]`).forEach(x => {
+      x.classList.toggle("on", on); x.querySelector("span").textContent = r.likes || "";
+      x.title = on ? "You like this. Tap to undo" : "Like this mix"; });
   });
 })();</script>
-<script>window.FAVS = {{ favs|tojson }};</script>
+
 
 {% if is_admin %}
 <section class="card" id="requests" hidden>
@@ -125,7 +139,7 @@
   <div class="row" style="margin-top:16px"><span class="spacer"></span>
     <button id="del-cancel">Cancel</button><button class="primary danger-fill" id="del-ok">Delete</button></div>
 </dialog>
-<script src="{{ url_for('static', filename='home.js') }}?v=15"></script>
+<script src="{{ url_for('static', filename='home.js') }}?v=16"></script>
 {% else %}
 <section class="card" id="ask">
   <div class="card-head"><div><h2>Request an Episode</h2><div class="mut" id="v-meta">Loading the latest episodes…</div></div></div>
@@ -138,6 +152,6 @@
     <button id="v-url-go">Request</button></div>
   <div id="v-msg"></div>
 </section>
-<script src="{{ url_for('static', filename='viewer.js') }}?v=7"></script>
+<script src="{{ url_for('static', filename='viewer.js') }}?v=8"></script>
 {% endif %}
 {% endblock %}

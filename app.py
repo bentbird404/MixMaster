@@ -55,15 +55,18 @@ def _lib_rows(lib):
     reqs = requests_store.all_() if auth.is_admin() else requests_store.for_user(g.user)
     asked = {r["pid"] for r in reqs if r["status"] in ("pending", "approved", "done")}
     favs = set(auth.favourites())
+    liked, me = auth.likes(), g.get("user") or "admin"
     rows = []
     for j in lib:
         m = j["mix"]
         # what the cue says (with any edits): album as the title, minus the "(date)" shown on its own line
         show = re.sub(r"\s*\(\d{4}-\d\d-\d\d\)$", "", m.get("album") or "") or m.get("brand")
         bbc_show = m.get("brand") or show or ""
+        pid = j["source"].get("episode_pid") or ""
+        who = liked.get(pid, [])
         rows.append(dict(j=j, show=show or "Episode", artist=m.get("artist") or "", bbc_show=bbc_show,
                          date=m.get("date") or "", requested=j["source"].get("episode_pid") in asked,
-                         fav=bbc_show in favs))
+                         fav=bbc_show in favs, pid=pid, likes=len(who), liked=me in who))
     return rows
 
 
@@ -72,7 +75,8 @@ def index(error=None, status=200):
     lib = jobs.library()
     if not auth.is_admin():
         lib = [j for j in lib if j["process"]["state"] == "done"]
-    return render_template("index.html", rows=_lib_rows(lib), favs=auth.favourites(), allow_fetch=ALLOW_FETCH, error=error), status
+    return render_template("index.html", rows=_lib_rows(lib), favs=auth.favourites(), all_shows=_all_show_names(lib),
+                           picker=catalog.shows(), allow_fetch=ALLOW_FETCH, error=error), status
 
 
 @app.post("/new")
@@ -258,6 +262,23 @@ def api_shows():
         if sh.get("title"):
             seen.setdefault(sh["title"], sh["brand"])
     return jsonify(sorted(([k, v] for k, v in seen.items() if k), key=lambda x: x[0].lower()))
+
+
+@app.post("/api/like")
+def api_like():
+    b = request.get_json(force=True)
+    pid = str(b.get("pid") or "")
+    j = jobs.find_by_pid(pid) if bbcparse.PID_RE.fullmatch(pid) else None
+    if not j or (not auth.is_admin() and j["process"]["state"] != "done"):
+        return jsonify(error="No such episode"), 404
+    return jsonify(likes=auth.set_like(pid, bool(b.get("on"))), liked=bool(b.get("on")))
+
+
+def _all_show_names(lib):
+    names = {j["mix"].get("brand") for j in lib}
+    names |= {e.get("show") for e in (catalog.load_cache() or {}).get("episodes", [])}
+    names |= {s.get("title") for s in catalog.shows()}
+    return sorted((n for n in names if n), key=str.lower)
 
 
 @app.post("/api/favourites")
