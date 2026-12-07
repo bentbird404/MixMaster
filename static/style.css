@@ -202,3 +202,4 @@ details.inline summary::-webkit-details-marker{display:none}
 .fav-pick{background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer;padding:3px 10px;margin:0}
 .fav-pick:hover{background:rgba(230,167,0,.12)}
 .fav-pick.on{background:#e6a700;color:#111;font-weight:600}
+.fav-list .lt-row[hidden],#fav-none[hidden]{display:none}
