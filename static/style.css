@@ -194,3 +194,4 @@ details.inline summary::-webkit-details-marker{display:none}
 .tlike.on{filter:none;opacity:1}
 .ttable{width:100%;border-collapse:collapse}
 .ttable td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top}
+.fav-chips .chip:not(:has(.chip-x)){padding-right:10px}
