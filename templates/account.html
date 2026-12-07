@@ -30,7 +30,8 @@
       {% set q = (t.artist ~ ' ' ~ t.title)|urlencode %}<span class="find">
         <a class="svc sp" href="https://open.spotify.com/search/{{ q }}" target="_blank" rel="noopener noreferrer">Spotify</a>
         <a class="svc am" href="https://music.apple.com/search?term={{ q }}" target="_blank" rel="noopener noreferrer">Apple Music</a>
-        <a class="svc bp" href="https://www.beatport.com/search?q={{ q }}" target="_blank" rel="noopener noreferrer">Beatport</a></span><br>
+        <a class="svc bp" href="https://www.beatport.com/search?q={{ q }}" target="_blank" rel="noopener noreferrer">Beatport</a>
+        <a class="svc bc" href="https://bandcamp.com/search?q={{ q }}" target="_blank" rel="noopener noreferrer">Bandcamp</a></span><br>
       <a class="mut" href="/job/{{ t.job }}/listen?t={{ t.start }}">{{ t.show }}{% if t.mix %} · {{ t.mix }}{% endif %}{% if t.date %} · {{ t.date }}{% endif %} · {{ '%d:%02d'|format(t.start // 60, t.start % 60) }}</a></td>
       <td style="width:1%"><button class="chip-x" data-untrack="{{ t.job }}" data-key="{{ t.key }}" title="Remove">✕</button></td></tr>{% endfor %}
   </table></div>
