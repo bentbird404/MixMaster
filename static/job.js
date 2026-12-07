@@ -73,7 +73,7 @@ function problems(rows) {
 }
 
 const likeCell = (t, i) => { const k = `${PID_KEY}:${Math.floor(t.start)}`;
-  return `<td><button class="tlike${LIKED_TRACKS.has(k) ? " on" : ""}" data-tlike="${i}" title="${LIKED_TRACKS.has(k) ? "Remove from" : "Save to"} your liked tracks">🎧</button></td>`; };
+  return `<td><button class="tlike${LIKED_TRACKS.has(k) ? " on" : ""}" data-tlike="${i}" title="${LIKED_TRACKS.has(k) ? "Remove from" : "Save to"} your liked tracks">👀</button></td>`; };
 function renderTracks() {
   const editing = st.trkEdit, rows = editing ? st.draft : job.tracks;
   $("#trk-count").textContent = `· ${rows.length} · mix length ${fmt(job.duration || 0)}`;

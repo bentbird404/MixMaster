@@ -5,7 +5,7 @@
     <img class="thumb" loading="lazy" src="/job/{{ j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
     <a class="lt-main" href="{{ ('/job/' ~ j.id ~ '/listen') if j.audio.state == 'ready' else ('/job/' ~ j.id) }}"><b>{{ r.show }}</b><div>{{ r.artist }}</div><div class="mut">{{ r.date }}{% if r.requested %}<span class="req-inline"> · Requested</span>{% endif %}{% if r.date %} · {% endif %}{{ j|edition }}</div></a>
     <span class="lt-side icons">
-      <button class="ibtn like{{ ' on' if r.liked }}" data-like="{{ r.pid }}" title="{{ 'You like this. Tap to undo' if r.liked else 'Like this mix' }}">🎧<span>{{ r.likes or '' }}</span></button>
+      <button class="ibtn like{{ ' on' if r.liked }}" data-like="{{ r.pid }}" title="{{ 'You like this. Tap to undo' if r.liked else 'Like this mix' }}">👀<span>{{ r.likes or '' }}</span></button>
       {% if r.requested %}<span class="pill req req-side">Requested</span>{% endif %}
       {% if is_admin and j.process.state != 'done' %}<span class="pill">{% if j.process.state in ('waiting','running') %}processing{% elif j.audio.state == 'downloading' %}downloading{% elif j.audio.state == 'ready' %}audio ready{% else %}not downloaded{% endif %}</span>{% endif %}
       {% if j.audio.state == 'ready' %}<a class="ibtn" href="/job/{{ j.id }}/listen" title="Listen">{% include "icon_play.svg" %}</a>{% else %}<span class="ibtn off" title="Download the audio to listen">{% include "icon_play.svg" %}</span>{% endif %}
@@ -81,7 +81,7 @@
   const api = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json",
     "X-CSRF": document.querySelector("meta[name=csrf]").content }, body: JSON.stringify(body) }).then(r => r.json());
   document.addEventListener("click", async e => {
-    const b = e.target.closest("[data-like]"); if (!b) return;   // 🎧 like: count only, never who
+    const b = e.target.closest("[data-like]"); if (!b) return;   // 👀 like: count only, never who
     const on = !b.classList.contains("on"), r = await api("/api/like", { pid: b.dataset.like, on });
     if (r.error) return;
     document.querySelectorAll(`[data-like="${b.dataset.like}"]`).forEach(x => {

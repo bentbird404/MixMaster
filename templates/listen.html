@@ -17,7 +17,7 @@
       <button id="prev" title="Previous track">⏮<span class="lbl"> Prev</span></button><button id="back" title="Back 10 seconds">−10s</button>
       <button id="fwd" title="Forward 10 seconds">+10s</button><button id="next" title="Next track"><span class="lbl">Next </span>⏭</button>
       <span class="spacer"></span>
-      {% if job.process.state == 'done' and pid %}<button class="ibtn like{{ ' on' if liked }}" data-like="{{ pid }}" title="{{ 'You like this. Tap to undo' if liked else 'Like this mix' }}">🎧<span>{{ likes or '' }}</span></button>{% endif %}
+      {% if job.process.state == 'done' and pid %}<button class="ibtn like{{ ' on' if liked }}" data-like="{{ pid }}" title="{{ 'You like this. Tap to undo' if liked else 'Like this mix' }}">👀<span>{{ likes or '' }}</span></button>{% endif %}
       {% if job.process.state == 'done' %}<a class="ibtn" href="/job/{{ job.id }}/zip" title="Download zip">{% include "icon_download.svg" %}</a>{% endif %}
     </div>
   </div>
@@ -28,12 +28,12 @@
 </div>
   <div id="warn"></div>
   <div class="tablewrap"><table class="ltable" id="table"></table></div>
-  <p class="mut">Click a track to jump to it. 🎧 saves a track to <a href="/account#tracks">your liked tracks</a>.</p>
+  <p class="mut">Click a track to jump to it. 👀 saves a track to <a href="/account#tracks">your liked tracks</a>.</p>
 </section>
 <script>const JOB_ID = {{ job.id|tojson }}, IS_ADMIN = false,   // the player is the same for everyone; editing is on the Advanced mode page
   CAN_LIKE = {{ 'true' if job.process.state == 'done' else 'false' }}, PID_KEY = {{ pid_key|tojson }}, LIKED_TRACKS = new Set({{ liked_tracks|tojson }});</script>
-<script src="{{ url_for('static', filename='listen.js') }}?v=7"></script>
-<script>document.addEventListener("click", async e => {   // 🎧 like: count only, never who
+<script src="{{ url_for('static', filename='listen.js') }}?v=8"></script>
+<script>document.addEventListener("click", async e => {   // 👀 like: count only, never who
   const b = e.target.closest("[data-like]"); if (!b) return;
   const on = !b.classList.contains("on");
   const r = await fetch("/api/like", { method: "POST", headers: { "Content-Type": "application/json",

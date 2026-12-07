@@ -203,3 +203,8 @@ details.inline summary::-webkit-details-marker{display:none}
 .fav-pick:hover{background:rgba(230,167,0,.12)}
 .fav-pick.on{background:#e6a700;color:#111;font-weight:600}
 .fav-list .lt-row[hidden],#fav-none[hidden]{display:none}
+.find a.sp{background:#1DB954;border-color:#1DB954;color:#000}
+.find a.am{background:#FA243C;border-color:#FA243C;color:#fff}
+.find a.bp{background:#01FF95;border-color:#01FF95;color:#000}
+.find a.svc:hover{filter:brightness(.9);color:inherit}
+.find a.sp:hover,.find a.bp:hover{color:#000}.find a.am:hover{color:#fff}

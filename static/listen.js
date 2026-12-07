@@ -61,7 +61,7 @@ function renderTable() {
         <button class="icon danger" id="e-del" title="Remove this track">✕</button></td></tr>`;
     return `<tr data-i="${i}" class="${i === cur ? "cur" : ""}"><td class="num">${i + 1}</td><td>${esc(t.artist)}</td><td>${esc(t.title)}</td>
       <td class="num mut">${fmtM(t.start)}</td><td class="num">${fmtM(Math.max(0, ends(i) - t.start))}</td>
-      ${CAN_LIKE ? (k => `<td><button class="tlike${LIKED_TRACKS.has(k) ? " on" : ""}" data-tlike="${i}" title="${LIKED_TRACKS.has(k) ? "Remove from" : "Save to"} your liked tracks">🎧</button></td>`)(`${PID_KEY}:${Math.floor(t.start)}`) : ""}
+      ${CAN_LIKE ? (k => `<td><button class="tlike${LIKED_TRACKS.has(k) ? " on" : ""}" data-tlike="${i}" title="${LIKED_TRACKS.has(k) ? "Remove from" : "Save to"} your liked tracks">👀</button></td>`)(`${PID_KEY}:${Math.floor(t.start)}`) : ""}
       ${IS_ADMIN ? `<td><button class="icon" data-edit="${i}" title="Edit this track">✎</button></td>` : ""}</tr>`;
   }).join("");
   $("#table").innerHTML = head + rows;

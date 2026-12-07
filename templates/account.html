@@ -16,9 +16,9 @@
   <h2>Mixes you liked <span class="mut">· {{ liked_rows|length }}</span></h2>
   {% if liked_rows %}<div class="lt-list auto fav-list">{% for r in liked_rows %}
     <div class="lt-row"><img class="thumb" loading="lazy" src="/job/{{ r.j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
-      <a class="lt-main" href="/job/{{ r.j.id }}/listen"><b>{{ r.show }}</b><div>{{ r.artist }}</div><div class="mut">{{ r.date }} · 🎧 {{ r.likes }}</div></a>
+      <a class="lt-main" href="/job/{{ r.j.id }}/listen"><b>{{ r.show }}</b><div>{{ r.artist }}</div><div class="mut">{{ r.date }} · 👀 {{ r.likes }}</div></a>
       <span class="lt-side icons"><a class="ibtn" href="/job/{{ r.j.id }}/zip" title="Download zip">{% include "icon_download.svg" %}</a></span></div>{% endfor %}
-  </div>{% else %}<p class="mut">Tap 🎧 on a mix to like it.</p>{% endif %}
+  </div>{% else %}<p class="mut">Tap 👀 on a mix to like it.</p>{% endif %}
 </section>
 
 <section class="card" id="tracks">
@@ -28,14 +28,14 @@
   {% if tracks %}<div class="tablewrap"><table class="ttable">{% for t in tracks %}
     <tr data-line="{{ t.artist }} - {{ t.title }}"><td><b>{{ t.artist }}</b> – {{ t.title }}<br>
       {% set q = (t.artist ~ ' ' ~ t.title)|urlencode %}<span class="find">
-        <a href="https://open.spotify.com/search/{{ q }}" target="_blank" rel="noopener noreferrer">Spotify</a>
-        <a href="https://music.apple.com/search?term={{ q }}" target="_blank" rel="noopener noreferrer">Apple Music</a>
-        <a href="https://www.beatport.com/search?q={{ q }}" target="_blank" rel="noopener noreferrer">Beatport</a></span><br>
+        <a class="svc sp" href="https://open.spotify.com/search/{{ q }}" target="_blank" rel="noopener noreferrer">Spotify</a>
+        <a class="svc am" href="https://music.apple.com/search?term={{ q }}" target="_blank" rel="noopener noreferrer">Apple Music</a>
+        <a class="svc bp" href="https://www.beatport.com/search?q={{ q }}" target="_blank" rel="noopener noreferrer">Beatport</a></span><br>
       <a class="mut" href="/job/{{ t.job }}/listen?t={{ t.start }}">{{ t.show }}{% if t.mix %} · {{ t.mix }}{% endif %}{% if t.date %} · {{ t.date }}{% endif %} · {{ '%d:%02d'|format(t.start // 60, t.start % 60) }}</a></td>
       <td style="width:1%"><button class="chip-x" data-untrack="{{ t.job }}" data-key="{{ t.key }}" title="Remove">✕</button></td></tr>{% endfor %}
   </table></div>
   <p class="mut">Tap a track's mix to play it from that track. The service links search for the track there. To make a playlist from the whole list, export the CSV and import it at tunemymusic.com or soundiiz.com. Only you can see this list.</p>
-  {% else %}<p class="mut">Open a mix and tap 🎧 next to a track to save it here, for your next set.</p>{% endif %}
+  {% else %}<p class="mut">Open a mix and tap 👀 next to a track to save it here, for your next set.</p>{% endif %}
 </section>
 <script>
 (() => {
