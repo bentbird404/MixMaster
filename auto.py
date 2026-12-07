@@ -176,7 +176,7 @@ def _tick():
         try:
             run()
         except Exception as e:
-            LOG.info("auto-download failed: %s", e)
+            LOG.warning("auto-download failed: %s", e)
 
 
 def start():

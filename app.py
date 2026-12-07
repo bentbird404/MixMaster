@@ -5,7 +5,9 @@ from flask import Flask, abort, g, jsonify, redirect, render_template, request, 
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
-import auth, auto, bbcparse, catalog, jobs, mailer, requests_store, settings
+import applog, auth, auto, bbcparse, catalog, jobs, mailer, requests_store, settings
+
+applog.install()
 
 ALLOW_FETCH = os.environ.get("MIXMASTER_ALLOW_FETCH", "1") == "1"
 app = Flask(__name__)
@@ -168,6 +170,12 @@ def settings_page():
         except ValueError as e:
             error = str(e)
     return _settings(saved=saved, error=error)
+
+
+@app.get("/api/logs")
+def api_logs():
+    n = max(50, min(int(request.args.get("n") or 500), 2000))
+    return jsonify(lines=applog.recent(request.args.get("level", "INFO"), request.args.get("q", ""), n))
 
 
 def _settings(**kw):

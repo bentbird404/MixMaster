@@ -116,6 +116,35 @@
   <div class="row"><span class="mut">Provider details change; if it doesn't connect, check the <a id="prov-wiki" target="_blank" rel="noopener">gluetun page for this provider</a>.</span>
     <span class="spacer"></span><button class="primary" id="vpn-save">Save and restart</button></div>
 </section>
+<section class="card" id="logs">
+  <div class="card-head"><div><h2>Logs</h2><div class="mut" id="log-meta">Newest first. Links and passwords are hidden.</div></div><button id="log-refresh">Refresh</button></div>
+  <div class="row lt-tools">
+    <select id="log-level" style="width:auto"><option value="INFO">Everything</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option></select>
+    <input type="text" id="log-q" placeholder="Search, e.g. queue, email, auto-download, a job id…" style="flex:1;min-width:180px">
+    <label class="mut" style="white-space:nowrap"><input type="checkbox" id="log-live"> Live</label>
+  </div>
+  <pre id="log-box" class="logbox">Loading…</pre>
+</section>
+<script>
+(() => {
+  const box = document.getElementById("log-box"), lvl = document.getElementById("log-level"), q = document.getElementById("log-q"),
+        live = document.getElementById("log-live"), meta = document.getElementById("log-meta");
+  const e = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  let t = null, timer = null;
+  async function load() {
+    try {
+      const r = await (await fetch(`/api/logs?level=${lvl.value}&q=${encodeURIComponent(q.value.trim())}`, { cache: "no-store" })).json();
+      box.innerHTML = r.lines.length ? r.lines.map(l => `<div class="ll ${l.lvl.toLowerCase()}">${e(l.text)}</div>`).join("") : "Nothing logged that matches.";
+      meta.textContent = `${r.lines.length}${r.lines.length >= 500 ? "+" : ""} lines, newest first · updated ${new Date().toLocaleTimeString()}. Links and passwords are hidden.`;
+    } catch (err) { box.textContent = "Couldn't load the logs: " + err.message; }
+  }
+  document.getElementById("log-refresh").onclick = load;
+  lvl.onchange = load;
+  q.oninput = () => { clearTimeout(t); t = setTimeout(load, 300); };
+  live.onchange = () => { clearInterval(timer); if (live.checked) timer = setInterval(load, 5000); };
+  load();
+})();
+</script>
 
 <script>
 const PROVIDERS = {

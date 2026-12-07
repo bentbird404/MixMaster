@@ -196,7 +196,7 @@ def _name_shows(brands):
         try:
             brand_episodes(b)
         except Exception as e:
-            LOG.info("show picker: couldn't read %s: %s", b, e)
+            LOG.warning("show picker: couldn't read %s: %s", b, e)
 
 
 def brand_episodes(brand, force=False):

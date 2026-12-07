@@ -64,13 +64,13 @@ def send(to, subject, body):
             _send(to, subject, body)
             LOG.info("email sent to %s: %s", to, subject)
         except Exception as e:
-            LOG.info("email to %s failed: %s", to, e)
+            LOG.warning("email to %s failed: %s", to, e)
     threading.Thread(target=run, daemon=True).start()
     return True
 
 
 def to_admin(subject, body):
     if not ADMIN_EMAIL:
-        LOG.info("MIXMASTER_ADMIN_EMAIL isn't set; admin email not sent: %s", subject)
+        LOG.warning("MIXMASTER_ADMIN_EMAIL isn't set; admin email not sent: %s", subject)
         return False
     return send(ADMIN_EMAIL, subject, body)

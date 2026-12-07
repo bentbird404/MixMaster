@@ -573,12 +573,12 @@ def _queue_pass():
                 try:
                     cb(q, job)
                 except Exception as e:
-                    LOG.info("queue: after-finish hook failed: %s", e)
+                    LOG.warning("queue: after-finish hook failed: %s", e)
             with _lock:
                 if q in QUEUE:
                     QUEUE.remove(q)
         except Exception as e:
-            LOG.info("queue: %s failed: %s", q["pid"], e)
+            LOG.warning("queue: %s failed: %s", q["pid"], e)
             q.update(state="failed", error=str(e))
         _qsave()
 

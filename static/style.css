@@ -209,3 +209,7 @@ details.inline summary::-webkit-details-marker{display:none}
 .find a.svc:hover{filter:brightness(.9);color:inherit}
 .find a.sp:hover,.find a.bp:hover{color:#000}.find a.am:hover{color:#fff}
 .find a.bc,.find a.bc:hover{background:#1DA0C3;border-color:#1DA0C3;color:#fff}
+.logbox{max-height:480px;overflow:auto;background:var(--bg2,#0d0d0f);color:#ddd;border-radius:10px;padding:10px;font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word;margin:10px 0 0}
+.logbox .ll{padding:1px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.logbox .ll.warning{color:#ffc857}
+.logbox .ll.error,.logbox .ll.critical{color:#ff6b6b}

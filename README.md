@@ -122,7 +122,7 @@ Send a test email (it prints any error):
 ```sh
 docker compose exec mixmaster python -c "import mailer; mailer._send('you@example.com','Mixmaster test','hello')"
 ```
-Every send is logged: `docker compose logs mixmaster | grep -i email`.
+Every send is logged: see **Settings → Logs** (search "email"), or `docker compose logs mixmaster | grep -i email`.
 
 ## Internet access (reverse proxy)
 Put an HTTPS reverse proxy in front of the app, e.g. Caddy. Your router forwards 443 to the
