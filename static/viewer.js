@@ -22,7 +22,7 @@ function actions(job, status, pid) {
   if (status) return `<span class="ibtn requested" title="Requested">${ICON.request}</span>`;
   return `<button class="ibtn request" data-req="${esc(pid)}" title="Request this episode">${ICON.request}</button>`;
 }
-const row = (e, act) => `<div class="lt-row">
+const row = (e, act) => `<div class="lt-row" data-show="${esc(e.show)}">
     <img class="thumb" loading="lazy" src="${esc(e.image)}" alt="" onerror="this.style.visibility='hidden'">
     <div class="lt-main"><b>${esc(e.show || "Episode")}</b><div>${esc(e.title)}</div><div class="mut">${esc(e.released)}${e.airs ? ` · airs ${new Date(e.airs + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}</div></div>
     <div class="lt-side icons">${act}</div></div>`;
@@ -42,7 +42,7 @@ function render() {
     const seen = new Set(), want = favEps.concat(eps).filter(e => FAV.has(e.show) && !e.job && !seen.has(e.pid) && seen.add(e.pid))
       .sort((a, b) => (b.released || "").localeCompare(a.released || ""));
     $("#fav-new").innerHTML = want.map(e => row(e, actions(e.job, e.requested, e.pid))).join("");
-    if (want.length) $("#fav-none").hidden = true;
+    window.favFilter?.();
   }
   document.querySelectorAll("#v-list [data-req], #fav-new [data-req]").forEach(b => b.onclick = () => {
     const e = eps.concat(favEps).find(x => x.pid === b.dataset.req); b.disabled = true; ask({ pid: e.pid, title: e.title, show: e.show });

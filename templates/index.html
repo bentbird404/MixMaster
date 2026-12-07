@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 {% macro lib_row(r) %}{% set j = r.j %}
-  <div class="lt-row lib-row" data-id="{{ j.id }}" data-q="{{ (r.show ~ ' ' ~ r.artist ~ ' ' ~ r.date)|lower }}" data-rel="{{ r.date }}" data-dl="{{ j.process.finished or j.audio.finished or j.created }}"{% if r.requested %} data-req="1"{% endif %}>
+  <div class="lt-row lib-row" data-id="{{ j.id }}" data-show="{{ r.bbc_show }}" data-q="{{ (r.show ~ ' ' ~ r.artist ~ ' ' ~ r.date)|lower }}" data-rel="{{ r.date }}" data-dl="{{ j.process.finished or j.audio.finished or j.created }}"{% if r.requested %} data-req="1"{% endif %}>
     <img class="thumb" loading="lazy" src="/job/{{ j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
     <a class="lt-main" href="{{ ('/job/' ~ j.id ~ '/listen') if j.audio.state == 'ready' else ('/job/' ~ j.id) }}"><b>{{ r.show }}</b><div>{{ r.artist }}</div><div class="mut">{{ r.date }}{% if r.requested %}<span class="req-inline"> · Requested</span>{% endif %}{% if r.date %} · {% endif %}{{ j|edition }}</div></a>
     <span class="lt-side icons">
@@ -22,7 +22,7 @@
 <section class="card" id="favs">
   <h2>Favourite Shows</h2>
   <div class="mut">Your shows - go to <a href="/account#favs">your listener page</a> to change these</div>
-  {% if favs %}<div class="row fav-chips" style="margin:8px 0 10px">{% for f in favs %}<span class="chip">★ {{ f }}</span>{% endfor %}</div>{% endif %}
+  {% if favs %}<div class="row fav-chips" style="margin:8px 0 10px">{% for f in favs %}<button type="button" class="chip fav-pick" data-show="{{ f }}" aria-pressed="false" title="Show only this show (tap more to add them)">★ {{ f }}</button>{% endfor %}</div>{% endif %}
   {% if not favs %}<p class="fav-empty">Its lonely in the club, <a href="/account#favs">go add some favourites</a> 🪩</p>{% else %}
   <div class="lt-list auto fav-list">
     {% for r in fav_rows %}{{ lib_row(r) }}{% endfor %}
@@ -31,6 +31,25 @@
   </div>{% endif %}
 </section>
 <script>window.FAVS = {{ favs|tojson }}; window.PICKER = {{ picker|tojson }};</script>
+<script>
+// Tap favourite show chips to filter the list to those shows; none picked = all of them.
+(() => {
+  const box = document.getElementById("favs"); if (!box) return;
+  const picked = new Set();
+  window.favFilter = () => {
+    let n = 0;
+    box.querySelectorAll(".fav-list .lt-row").forEach(r => { const show = !picked.size || picked.has(r.dataset.show); r.hidden = !show; n += show ? 1 : 0; });
+    const none = document.getElementById("fav-none");
+    if (none) { none.hidden = n > 0; none.textContent = picked.size ? "Nothing from the shows you picked yet." : "Nothing from these shows yet."; }
+  };
+  box.addEventListener("click", ev => {
+    const b = ev.target.closest(".fav-pick"); if (!b) return;
+    const s = b.dataset.show; picked.has(s) ? picked.delete(s) : picked.add(s);
+    b.classList.toggle("on", picked.has(s)); b.setAttribute("aria-pressed", picked.has(s));
+    window.favFilter();
+  });
+})();
+</script>
 <section class="card" id="library">
   <div class="card-head"><div><h2>Available Episodes</h2><div class="mut" id="lib-meta">{{ rows|length }} episode{{ '' if rows|length == 1 else 's' }}</div></div></div>
   <div class="row lt-tools">
@@ -145,6 +164,6 @@
     <button id="v-url-go">Request</button></div>
   <div id="v-msg"></div>
 </section>
-<script src="{{ url_for('static', filename='viewer.js') }}?v=8"></script>
+<script src="{{ url_for('static', filename='viewer.js') }}?v=9"></script>
 {% endif %}
 {% endblock %}
