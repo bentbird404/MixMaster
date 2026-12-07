@@ -19,16 +19,17 @@
   <b>{{ pending_users }} user{{ '' if pending_users == 1 else 's' }} waiting for approval</b>
   <span class="mut">{% if unconfirmed_users %}{{ unconfirmed_users }} {{ "hasn't" if unconfirmed_users == 1 else "haven't" }} confirmed their email yet. {% endif %}Review on the Users page →</span></a>{% endif %}
 {% set fav_rows = rows|selectattr('fav')|list %}
-{% if favs %}<section class="card" id="favs">
+<section class="card" id="favs">
   <h2>Favourite Shows</h2>
   <div class="mut">Your shows - go to <a href="/account#favs">your listener page</a> to change these</div>
-  <div class="row fav-chips" style="margin:8px 0 10px">{% for f in favs %}<span class="chip">★ {{ f }}</span>{% endfor %}</div>
+  {% if favs %}<div class="row fav-chips" style="margin:8px 0 10px">{% for f in favs %}<span class="chip">★ {{ f }}</span>{% endfor %}</div>{% endif %}
+  {% if not favs %}<p class="fav-empty">Its lonely in the club, <a href="/account#favs">go add some favourites</a> 🪩</p>{% else %}
   <div class="lt-list auto fav-list">
     {% for r in fav_rows %}{{ lib_row(r) }}{% endfor %}
     <div id="fav-new"></div>
     <p class="mut" id="fav-none" style="padding:12px"{% if fav_rows %} hidden{% endif %}>Nothing from these shows yet.</p>
-  </div>
-</section>{% endif %}
+  </div>{% endif %}
+</section>
 <script>window.FAVS = {{ favs|tojson }}; window.PICKER = {{ picker|tojson }};</script>
 <section class="card" id="library">
   <div class="card-head"><div><h2>Available Episodes</h2><div class="mut" id="lib-meta">{{ rows|length }} episode{{ '' if rows|length == 1 else 's' }}</div></div></div>

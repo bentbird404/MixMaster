@@ -198,3 +198,4 @@ details.inline summary::-webkit-details-marker{display:none}
 .find{display:inline-flex;flex-wrap:wrap;gap:4px;margin:4px 0 2px}
 .find a{font-size:12px;font-weight:600;text-decoration:none;border:1px solid var(--line);border-radius:20px;padding:1px 8px;color:var(--fg)}
 .find a:hover{border-color:var(--acc);color:var(--acc)}
+.fav-empty{margin:12px 0 0;padding:14px;border:1px dashed #e6a700;border-radius:10px;text-align:center}
