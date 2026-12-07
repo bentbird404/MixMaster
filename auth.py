@@ -32,7 +32,7 @@ SECRET_FILE = os.path.join(STATE, "secret_key")
 # endpoints anyone may reach, and the ones a viewer may reach
 PUBLIC = {"login", "login_otp", "signup", "confirm", "static", "healthz"}
 VIEWER = {"index", "logout", "account", "listen_page", "audio", "art", "zipped", "api_job",
-          "api_latest", "api_show", "api_picker", "api_requests", "api_request_add"}
+          "api_latest", "api_show", "api_picker", "api_favourite", "api_requests", "api_request_add"}
 VIEWER_JOB = {"listen_page", "audio", "art", "zipped", "api_job"}   # only finished mixes
 
 MAX_FAILS, WINDOW = 5, 15 * 60        # 5 wrong tries per 15 minutes, per IP and per name
@@ -407,6 +407,35 @@ def user_type(name):
     if name == ADMIN_USER or name == "admin" and not ENABLED:
         return "host"
     return (load_users().get(name) or {}).get("type") or "listener"
+
+
+FAVS = os.path.join(os.path.dirname(USERS), "favourites.json")
+
+
+def favourites(name=None):
+    """Show names a user starred (BBC show names, e.g. "Radio 1's Essential Mix")."""
+    name = name or g.get("user") or "admin"
+    try:
+        return json.load(open(FAVS, encoding="utf-8")).get(name, [])
+    except Exception:
+        return []
+
+
+def set_favourite(show, on, name=None):
+    name, show = name or g.get("user") or "admin", str(show or "").strip()[:200]
+    if not show:
+        raise ValueError("Pick a show")
+    with _ulock:
+        try:
+            d = json.load(open(FAVS, encoding="utf-8"))
+        except Exception:
+            d = {}
+        f = [x for x in d.get(name, []) if x != show]
+        if on:
+            f = (f + [show])[-50:]
+        d[name] = f
+        _write_json(FAVS, d)
+    return f
 
 
 def delete_user(name):

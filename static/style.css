@@ -177,3 +177,7 @@ details.inline summary::-webkit-details-marker{display:none}
 .card.notice{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:var(--fg);border-color:var(--acc);background:var(--acc2)}
 .card.notice:hover{border-color:var(--fg)}
 .lt-row.hid{opacity:.55}
+.ibtn.star{font-size:18px;line-height:1;color:var(--mut)}
+.ibtn.star.on{color:#e6a700;border-color:#e6a700}
+.ibtn.star.sm{width:28px;height:28px;font-size:15px}
+#favs{border-color:#e6a700}

@@ -54,13 +54,16 @@ def _lib_rows(lib):
     requests_store.reconcile()
     reqs = requests_store.all_() if auth.is_admin() else requests_store.for_user(g.user)
     asked = {r["pid"] for r in reqs if r["status"] in ("pending", "approved", "done")}
+    favs = set(auth.favourites())
     rows = []
     for j in lib:
         m = j["mix"]
         # what the cue says (with any edits): album as the title, minus the "(date)" shown on its own line
         show = re.sub(r"\s*\(\d{4}-\d\d-\d\d\)$", "", m.get("album") or "") or m.get("brand")
-        rows.append(dict(j=j, show=show or "Episode", artist=m.get("artist") or "",
-                         date=m.get("date") or "", requested=j["source"].get("episode_pid") in asked))
+        bbc_show = m.get("brand") or show or ""
+        rows.append(dict(j=j, show=show or "Episode", artist=m.get("artist") or "", bbc_show=bbc_show,
+                         date=m.get("date") or "", requested=j["source"].get("episode_pid") in asked,
+                         fav=bbc_show in favs))
     return rows
 
 
@@ -69,7 +72,7 @@ def index(error=None, status=200):
     lib = jobs.library()
     if not auth.is_admin():
         lib = [j for j in lib if j["process"]["state"] == "done"]
-    return render_template("index.html", rows=_lib_rows(lib), allow_fetch=ALLOW_FETCH, error=error), status
+    return render_template("index.html", rows=_lib_rows(lib), favs=auth.favourites(), allow_fetch=ALLOW_FETCH, error=error), status
 
 
 @app.post("/new")
@@ -255,6 +258,15 @@ def api_shows():
         if sh.get("title"):
             seen.setdefault(sh["title"], sh["brand"])
     return jsonify(sorted(([k, v] for k, v in seen.items() if k), key=lambda x: x[0].lower()))
+
+
+@app.post("/api/favourites")
+def api_favourite():
+    b = request.get_json(force=True)
+    try:
+        return jsonify(favourites=auth.set_favourite(b.get("show"), bool(b.get("on"))))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
 
 
 @app.get("/api/requests")

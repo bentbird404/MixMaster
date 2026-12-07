@@ -13,6 +13,8 @@ const ICON = {
   download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
 };
 let eps = [], mine = [];
+const FAV = new Set(window.FAVS || []);
+const star = show => show ? `<button class="ibtn star${FAV.has(show) ? " on" : ""}" data-fav="${esc(show)}" title="${FAV.has(show) ? "Remove from" : "Add to"} favourites">${FAV.has(show) ? "★" : "☆"}</button>` : "";
 
 function actions(job, status, pid) {
   if (job) return `<a class="ibtn" href="/job/${esc(job)}/listen" title="Listen">${ICON.play}</a><a class="ibtn" href="/job/${esc(job)}/zip" title="Download zip">${ICON.download}</a>`;
@@ -23,7 +25,7 @@ function actions(job, status, pid) {
 const row = (e, act) => `<div class="lt-row">
     <img class="thumb" loading="lazy" src="${esc(e.image)}" alt="" onerror="this.style.visibility='hidden'">
     <div class="lt-main"><b>${esc(e.show || "Episode")}</b><div>${esc(e.title)}</div><div class="mut">${esc(e.released)}${e.airs ? ` · airs ${new Date(e.airs + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}</div></div>
-    <div class="lt-side icons">${act}</div></div>`;
+    <div class="lt-side icons">${star(e.show)}${act}</div></div>`;
 
 function render() {
   const q = $("#v-q").value.trim().toLowerCase();
@@ -36,7 +38,13 @@ function render() {
   $("#v-meta").textContent = `${list.length === all.length ? "" : list.length + " of "}${all.length} episodes`;
   $("#v-list").innerHTML = list.map(e => row(e, actions(e.job, e.requested, e.pid))).join("")
     || `<p class="mut" style="padding:12px">${all.length ? "Nothing matches." : "No episodes."}</p>`;
-  $("#v-list").querySelectorAll("[data-req]").forEach(b => b.onclick = () => {
+  // favourites: episodes of starred shows you can still ask for (from the latest list)
+  if ($("#fav-new") && !$("#v-show").value) {
+    const want = eps.filter(e => FAV.has(e.show) && !e.job);
+    $("#fav-new").innerHTML = want.map(e => row(e, actions(e.job, e.requested, e.pid))).join("");
+    if (want.length && $("#fav-none")) $("#fav-none").hidden = true;
+  }
+  document.querySelectorAll("#v-list [data-req], #fav-new [data-req]").forEach(b => b.onclick = () => {
     const e = eps.find(x => x.pid === b.dataset.req); b.disabled = true; ask({ pid: e.pid, title: e.title, show: e.show });
   });
 }
