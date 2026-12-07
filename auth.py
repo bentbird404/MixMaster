@@ -32,7 +32,7 @@ SECRET_FILE = os.path.join(STATE, "secret_key")
 # endpoints anyone may reach, and the ones a viewer may reach
 PUBLIC = {"login", "login_otp", "signup", "confirm", "static", "healthz"}
 VIEWER = {"index", "logout", "account", "listen_page", "audio", "art", "zipped", "api_job",
-          "api_latest", "api_show", "api_picker", "api_favourite", "api_like", "api_requests", "api_request_add"}
+          "api_latest", "api_show", "api_picker", "api_favourite", "api_like", "api_track_like", "api_requests", "api_request_add"}
 VIEWER_JOB = {"listen_page", "audio", "art", "zipped", "api_job"}   # only finished mixes
 
 MAX_FAILS, WINDOW = 5, 15 * 60        # 5 wrong tries per 15 minutes, per IP and per name
@@ -460,6 +460,32 @@ def set_like(pid, on, name=None):
             d.pop(pid, None)
         _write_json(LIKES, d)
     return len(who)
+
+
+TRACKS = os.path.join(os.path.dirname(USERS), "liked_tracks.json")
+
+
+def liked_tracks(name=None):
+    """A user's liked tracks, newest first: [{key, pid, job, artist, title, start, show, date, at}]."""
+    name = name or g.get("user") or "admin"
+    try:
+        return json.load(open(TRACKS, encoding="utf-8")).get(name, [])
+    except Exception:
+        return []
+
+
+def set_track_like(entry, on, name=None):
+    name = name or g.get("user") or "admin"
+    with _ulock:
+        try:
+            d = json.load(open(TRACKS, encoding="utf-8"))
+        except Exception:
+            d = {}
+        lst = [x for x in d.get(name, []) if x["key"] != entry["key"]]
+        if on:
+            lst = ([dict(entry, at=time.time())] + lst)[:1000]
+        d[name] = lst
+        _write_json(TRACKS, d)
 
 
 def delete_user(name):

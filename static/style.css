@@ -189,3 +189,8 @@ details.inline summary::-webkit-details-marker{display:none}
 .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid #e6a700;border-radius:20px;padding:3px 4px 3px 10px;font-size:13px}
 .chip-x{border:0;background:none;padding:0 6px;color:var(--mut);cursor:pointer}
 .chip-x:hover{color:var(--err)}
+.tlike{border:0;background:none;padding:2px 4px;font-size:15px;cursor:pointer;filter:grayscale(1);opacity:.35}
+.tlike:hover{opacity:.7}
+.tlike.on{filter:none;opacity:1}
+.ttable{width:100%;border-collapse:collapse}
+.ttable td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top}

@@ -48,7 +48,7 @@ function problems(list) {
 
 function renderTable() {
   $("#count").textContent = `· ${tracks.length}`;
-  const head = `<tr><th class="num">#</th><th>Artist</th><th>Title</th><th class="num">Start</th><th class="num">Time</th>${IS_ADMIN ? "<th></th>" : ""}</tr>`;
+  const head = `<tr><th class="num">#</th><th>Artist</th><th>Title</th><th class="num">Start</th><th class="num">Time</th>${CAN_LIKE ? "<th></th>" : ""}${IS_ADMIN ? "<th></th>" : ""}</tr>`;
   const rows = tracks.map((t, i) => {
     if (i === editing) return `<tr data-i="${i}" class="editing">
       <td class="num">${i + 1}</td>
@@ -61,6 +61,7 @@ function renderTable() {
         <button class="icon danger" id="e-del" title="Remove this track">✕</button></td></tr>`;
     return `<tr data-i="${i}" class="${i === cur ? "cur" : ""}"><td class="num">${i + 1}</td><td>${esc(t.artist)}</td><td>${esc(t.title)}</td>
       <td class="num mut">${fmtM(t.start)}</td><td class="num">${fmtM(Math.max(0, ends(i) - t.start))}</td>
+      ${CAN_LIKE ? (k => `<td><button class="tlike${LIKED_TRACKS.has(k) ? " on" : ""}" data-tlike="${i}" title="${LIKED_TRACKS.has(k) ? "Remove from" : "Save to"} your liked tracks">🎧</button></td>`)(`${PID_KEY}:${Math.floor(t.start)}`) : ""}
       ${IS_ADMIN ? `<td><button class="icon" data-edit="${i}" title="Edit this track">✎</button></td>` : ""}</tr>`;
   }).join("");
   $("#table").innerHTML = head + rows;
@@ -69,6 +70,13 @@ function renderTable() {
     audio.currentTime = tracks[+r.dataset.i].start; audio.play();
   });
   document.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => startEdit(+b.dataset.edit));
+  document.querySelectorAll("[data-tlike]").forEach(b => b.onclick = async () => {
+    const i = +b.dataset.tlike, on = !b.classList.contains("on");
+    const r = await fetch("/api/tracklike", { method: "POST", headers: { "Content-Type": "application/json",
+      "X-CSRF": document.querySelector("meta[name=csrf]").content }, body: JSON.stringify({ job: JOB_ID, i, on }) }).then(r => r.json());
+    if (r.error) return;
+    on ? LIKED_TRACKS.add(r.key) : LIKED_TRACKS.delete(r.key); renderTable();
+  });
   if (editing >= 0) wireEdit();
 }
 
@@ -99,7 +107,11 @@ async function save(list, force) {
 }
 
 audio.ontimeupdate = renderNow;
-audio.onloadedmetadata = () => { renderTable(); renderNow(); };
+audio.onloadedmetadata = () => {
+  const t = +new URLSearchParams(location.search).get("t");   // ?t=seconds: start at a liked track
+  if (t > 0 && !audio.currentTime) audio.currentTime = t;
+  renderTable(); renderNow();
+};
 $("#back").onclick = () => audio.currentTime = Math.max(0, audio.currentTime - 10);
 $("#fwd").onclick = () => audio.currentTime = Math.min(dur(), audio.currentTime + 10);
 $("#prev").onclick = () => { const i = currentIndex(audio.currentTime);

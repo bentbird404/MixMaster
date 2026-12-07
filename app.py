@@ -140,7 +140,9 @@ def listen_page(jid):
         return redirect(url_for("job_page", jid=jid))
     pid = job["source"].get("episode_pid") or ""
     who = auth.likes().get(pid, [])
-    return render_template("listen.html", job=job, pid=pid, likes=len(who), liked=(g.get("user") or "admin") in who)
+    mine = [t["key"] for t in auth.liked_tracks() if t["job"] == job["id"]]
+    return render_template("listen.html", job=job, pid=pid, likes=len(who), liked=(g.get("user") or "admin") in who,
+                           liked_tracks=mine, pid_key=pid or job["id"])
 
 
 @app.get("/job/<jid>/process")
@@ -198,8 +200,13 @@ def account():
                 if "current password" in str(e):
                     auth.failed(*keys)
                 err = str(e)
+    me = g.get("user") or "admin"
+    liked_pids = [p for p, who in auth.likes().items() if me in who]
+    lib = [j for j in (jobs.find_by_pid(p) for p in liked_pids) if j and j["process"]["state"] == "done"]
     return render_template("account.html", msg=msg, error=err,
-                           email=auth.user_email(g.user) if g.get("user") else ""), (400 if err else 200)
+                           email=auth.user_email(g.user) if g.get("user") else "",
+                           favs=auth.favourites(), all_shows=_all_show_names(jobs.library()),
+                           liked_rows=_lib_rows(lib), tracks=auth.liked_tracks()), (400 if err else 200)
 
 
 @app.route("/users", methods=["GET", "POST"])
@@ -264,6 +271,29 @@ def api_shows():
         if sh.get("title"):
             seen.setdefault(sh["title"], sh["brand"])
     return jsonify(sorted(([k, v] for k, v in seen.items() if k), key=lambda x: x[0].lower()))
+
+
+@app.post("/api/tracklike")
+def api_track_like():
+    """Like (or unlike) one track of a finished mix. Only you see your liked tracks."""
+    b = request.get_json(force=True)
+    if b.get("key") and not b.get("on"):   # remove from the Account page list
+        auth.set_track_like(dict(key=str(b["key"])), False)
+        return jsonify(ok=True)
+    j = jobs.get(str(b.get("job") or ""))
+    if not j or (not auth.is_admin() and j["process"]["state"] != "done"):
+        return jsonify(error="No such mix"), 404
+    try:
+        t = j["tracks"][int(b.get("i"))]
+    except (ValueError, TypeError, IndexError):
+        return jsonify(error="No such track"), 400
+    pid = j["source"].get("episode_pid") or j["id"]
+    m = j["mix"]
+    entry = dict(key=f"{pid}:{int(t.get('start') or 0)}", pid=pid, job=j["id"], artist=t.get("artist", ""),
+                 title=t.get("title", ""), start=int(t.get("start") or 0), show=m.get("brand") or m.get("album", ""),
+                 date=m.get("date", ""), mix=m.get("artist", ""))
+    auth.set_track_like(entry, bool(b.get("on")))
+    return jsonify(ok=True, key=entry["key"])
 
 
 @app.post("/api/like")

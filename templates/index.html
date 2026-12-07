@@ -19,20 +19,15 @@
   <b>{{ pending_users }} user{{ '' if pending_users == 1 else 's' }} waiting for approval</b>
   <span class="mut">{% if unconfirmed_users %}{{ unconfirmed_users }} {{ "hasn't" if unconfirmed_users == 1 else "haven't" }} confirmed their email yet. {% endif %}Review on the Users page →</span></a>{% endif %}
 {% set fav_rows = rows|selectattr('fav')|list %}
-<section class="card" id="favs">
-  <div class="card-head"><div><h2>Favourite Shows</h2><div class="mut">{{ 'Your shows: ready to play, and episodes you can ask for.' if favs else 'Pick shows you like to keep their episodes here at the top.' }}</div></div></div>
-  <div class="row fav-chips">
-    {% for f in favs %}<span class="chip">★ {{ f }} <button class="chip-x" data-unfav="{{ f }}" title="Remove {{ f }}">✕</button></span>{% endfor %}
-    <select id="fav-add" style="width:auto;max-width:100%"><option value="">+ Add a show…</option>
-      {% for n in all_shows if n not in favs %}<option>{{ n }}</option>{% endfor %}</select>
-  </div>
-  {% if favs %}
-  <div class="lt-list auto fav-list" style="margin-top:10px">
+{% if favs %}<section class="card" id="favs">
+  <div class="card-head"><div><h2>Favourite Shows</h2><div class="mut">{{ favs|join(' · ') }}</div></div>
+    <a class="btn" href="/account#favs">Manage</a></div>
+  <div class="lt-list auto fav-list">
     {% for r in fav_rows %}{{ lib_row(r) }}{% endfor %}
     <div id="fav-new"></div>
     <p class="mut" id="fav-none" style="padding:12px"{% if fav_rows %} hidden{% endif %}>Nothing from these shows yet.</p>
-  </div>{% endif %}
-</section>
+  </div>
+</section>{% endif %}
 <script>window.FAVS = {{ favs|tojson }}; window.PICKER = {{ picker|tojson }};</script>
 <section class="card" id="library">
   <div class="card-head"><div><h2>Available Episodes</h2><div class="mut" id="lib-meta">{{ rows|length }} episode{{ '' if rows|length == 1 else 's' }}</div></div></div>
@@ -64,11 +59,7 @@
   q.oninput = f; req.onchange = f; sort.onchange = order; order(); f();
   const api = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json",
     "X-CSRF": document.querySelector("meta[name=csrf]").content }, body: JSON.stringify(body) }).then(r => r.json());
-  document.getElementById("fav-add").onchange = async e => { if (!e.target.value) return;
-    await api("/api/favourites", { show: e.target.value, on: true }); location.reload(); };
   document.addEventListener("click", async e => {
-    const x = e.target.closest("[data-unfav]");
-    if (x) { await api("/api/favourites", { show: x.dataset.unfav, on: false }); location.reload(); return; }
     const b = e.target.closest("[data-like]"); if (!b) return;   // 🎧 like: count only, never who
     const on = !b.classList.contains("on"), r = await api("/api/like", { pid: b.dataset.like, on });
     if (r.error) return;

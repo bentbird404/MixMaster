@@ -29,10 +29,11 @@
   <div id="warn"></div>
   <div class="tablewrap"><table class="ltable" id="table"></table></div>
   {% if is_admin %}<p class="mut">Click a track to jump to it. ✎ edits a track in place; ⏱ sets its start to the player position. Saving updates the cue sheet and the player straight away.</p>
-  {% else %}<p class="mut">Click a track to jump to it.</p>{% endif %}
+  {% else %}<p class="mut">Click a track to jump to it. 🎧 saves a track to <a href="/account#tracks">your liked tracks</a>.</p>{% endif %}
 </section>
-<script>const JOB_ID = {{ job.id|tojson }}, IS_ADMIN = {{ 'true' if is_admin else 'false' }};</script>
-<script src="{{ url_for('static', filename='listen.js') }}?v=5"></script>
+<script>const JOB_ID = {{ job.id|tojson }}, IS_ADMIN = {{ 'true' if is_admin else 'false' }},
+  CAN_LIKE = {{ 'true' if job.process.state == 'done' else 'false' }}, PID_KEY = {{ pid_key|tojson }}, LIKED_TRACKS = new Set({{ liked_tracks|tojson }});</script>
+<script src="{{ url_for('static', filename='listen.js') }}?v=6"></script>
 <script>document.addEventListener("click", async e => {   // 🎧 like: count only, never who
   const b = e.target.closest("[data-like]"); if (!b) return;
   const on = !b.classList.contains("on");
