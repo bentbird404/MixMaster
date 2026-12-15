@@ -12,17 +12,27 @@ async function api(path, body) {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j;
 }
 
-const audio = $("#audio");
-let job = null, tracks = [], editing = -1, draft = null, warned = false, cur = -1;
-const dur = () => (isFinite(audio.duration) && audio.duration) || job.duration || 0;
+const audio = MM.audio;   // the site-wide player (player.js): it keeps playing when you leave this page
+let job = null, tracks = [], editing = -1, draft = null, warned = false, cur = -1, seeking = false;
+let startAt = +new URLSearchParams(location.search).get("t") || 0;   // ?t=seconds: start at a liked track
+const mine = () => MM.job === JOB_ID;   // is the player on this mix?
+const dur = () => (mine() && isFinite(audio.duration) && audio.duration) || job?.duration || 0;
 const ends = i => i + 1 < tracks.length ? tracks[i + 1].start : dur();
 
 function currentIndex(t) { let c = -1; tracks.forEach((x, i) => { if (x.start <= t) c = i; }); return c; }
 
 function renderNow() {
-  const t = audio.currentTime, i = currentIndex(t);
-  sessionTrack(i);
-  if (i < 0) { $("#np-no").textContent = audio.paused && !t ? "Press play" : "Before the first track"; $("#np-artist").innerHTML = "&nbsp;"; $("#np-title").innerHTML = "&nbsp;"; return; }
+  const m = mine(), t = m ? audio.currentTime : 0, i = m ? currentIndex(t) : -1, d = dur();
+  const pl = m && !audio.paused ? "pause" : "play";
+  if ($("#play").dataset.icon !== pl) { $("#play").dataset.icon = pl; $("#play").innerHTML = `${MM.ICON[pl]}<span class="lbl"> ${pl === "play" ? "Play" : "Pause"}</span>`; }
+  if (!seeking) { $("#seek").value = d ? Math.round(t / d * 1000) : 0; $("#mix-pos").textContent = fmt(t); }
+  $("#mix-len").textContent = d ? fmt(d) : "";
+  if (i < 0) {
+    $("#np-no").textContent = !m ? (MM.job ? "Another mix is playing" : "Press play") : audio.paused && !t ? "Press play" : "Before the first track";
+    $("#np-artist").innerHTML = "&nbsp;"; $("#np-title").innerHTML = "&nbsp;"; $("#np-pos").textContent = "0:00"; $("#np-len").textContent = ""; $("#np-bar").style.width = "0";
+    if (cur !== -1) { cur = -1; document.querySelectorAll("#table tr.cur").forEach(r => r.classList.remove("cur")); }
+    return;
+  }
   const tr = tracks[i], len = Math.max(0, ends(i) - tr.start), into = t - tr.start;
   $("#np-no").textContent = `Track ${i + 1} of ${tracks.length}`;
   $("#np-artist").textContent = tr.artist || "Unknown artist";
@@ -36,6 +46,14 @@ function renderNow() {
     if (editing < 0 && !document.hidden) document.querySelector(`#table tr[data-i="${i}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     document.title = `▶ ${tr.artist} – ${tr.title} · Mixmaster`;
   }
+}
+// Play this mix from `t` (or from where the player is / this browser left off). Switching the player to this
+// mix happens inside the tap, so phones allow the play.
+function playAt(t) {
+  if (!job) return;
+  if (!mine()) { MM.load(JOB_ID, t ?? (startAt || undefined), { name: job.mix?.artist || $("h1").textContent, tracks, duration: job.duration || 0 }); startAt = 0; }
+  else if (t != null) MM.seek(t);
+  MM.play();
 }
 
 function problems(list) {
@@ -68,7 +86,7 @@ function renderTable() {
   $("#table").innerHTML = head + rows;
   document.querySelectorAll("#table tr[data-i]:not(.editing)").forEach(r => r.onclick = ev => {
     if (ev.target.closest("button")) return;
-    audio.currentTime = tracks[+r.dataset.i].start; audio.play();
+    playAt(tracks[+r.dataset.i].start);
   });
   document.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => startEdit(+b.dataset.edit));
   document.querySelectorAll("[data-tlike]").forEach(b => b.onclick = async () => {
@@ -102,90 +120,25 @@ async function save(list, force) {
     $("#warn").innerHTML = `<div class="warn"><b>Check these:</b><br>${probs.map(esc).join("<br>")}<br>Press Save again to save anyway.</div>`; return; }
   try {
     job = await api("/tracks", { tracks: list.map(({ artist, title, start }) => ({ artist, title, start })) });
-    tracks = job.tracks; editing = -1; warned = false; cur = -1; $("#warn").innerHTML = "";
+    tracks = job.tracks; MM.setTracks(JOB_ID, tracks); editing = -1; warned = false; cur = -1; $("#warn").innerHTML = "";
     renderTable(); renderNow();   // the player keeps going; the "now playing" view follows the new times
   } catch (e) { $("#warn").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
 }
 
-// ---------- phones: lock screen controls, background play, recovery ----------
-// The mix is one long file in a plain <audio>, so iOS/Android keep playing it with the screen locked
-// or another app open. These make that hold up: lock-screen track info and ⏮ ⏭, a reconnect when the
-// stream drops (Wi-Fi to mobile data, a proxy closing an idle connection), and resume-where-you-left-off
-// if the phone throws the page away.
-const SRC = audio.getAttribute("src"), ms = "mediaSession" in navigator ? navigator.mediaSession : null;
-const ART = new URL(`/job/${JOB_ID}/art.jpg`, location.href).href, MIX_NAME = $("h1")?.textContent || "Mixmaster";
-const POS_KEY = `mixmaster:pos:${JOB_ID}`;
-let msTrack = null, wantPlay = false, recovering = false, retries = 0, lastGood = 0, waitTimer = null, savedAt = 0;
-
-function prevTrack() { const i = currentIndex(audio.currentTime);
-  const tgt = i > 0 && audio.currentTime - tracks[i].start < 3 ? i - 1 : Math.max(0, i); if (tracks[tgt]) audio.currentTime = tracks[tgt].start; }
-function nextTrack() { const i = currentIndex(audio.currentTime); if (tracks[i + 1]) audio.currentTime = tracks[i + 1].start; }
-const seekTo = t => { t = Math.max(0, Math.min(dur() || t, t)); audio.fastSeek && !audio.paused ? audio.fastSeek(t) : (audio.currentTime = t); };
-
-function sessionTrack(i) {   // lock screen / notification: the current track, the mix as the album
-  if (!ms || i === msTrack || typeof MediaMetadata === "undefined") return;
-  msTrack = i; const tr = tracks[i];
-  ms.metadata = new MediaMetadata({ title: tr ? tr.title || "Untitled" : MIX_NAME, artist: tr ? tr.artist || "" : "",
-    album: MIX_NAME, artwork: [{ src: ART, sizes: "1200x1200", type: "image/jpeg" }] });
-}
-function sessionPos() {
-  if (!ms?.setPositionState || !dur()) return;
-  try { ms.setPositionState({ duration: dur(), playbackRate: audio.playbackRate || 1, position: Math.min(audio.currentTime, dur()) }); } catch {}
-}
-if (ms) {
-  const on = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
-  on("play", () => audio.play()); on("pause", () => audio.pause());
-  on("previoustrack", prevTrack); on("nexttrack", nextTrack);
-  on("seekbackward", d => seekTo(audio.currentTime - (d?.seekOffset || 10)));
-  on("seekforward", d => seekTo(audio.currentTime + (d?.seekOffset || 10)));
-  on("seekto", d => { if (d?.seekTime != null) seekTo(d.seekTime); });
-  ["play", "pause", "seeked", "ratechange", "durationchange"].forEach(e => audio.addEventListener(e, sessionPos));
-  audio.addEventListener("play", () => ms.playbackState = "playing");
-  audio.addEventListener("pause", () => { if (!recovering) ms.playbackState = "paused"; });
-}
-
-// Reconnect: if the stream errors, or sits buffering for 15s while it should be playing, reopen it at the same spot.
-function recover() {
-  if (recovering || !wantPlay || retries >= 6) return;
-  recovering = true; retries++; clearTimeout(waitTimer);
-  const at = lastGood;
-  setTimeout(() => {
-    audio.addEventListener("loadedmetadata", () => {
-      audio.currentTime = at;
-      audio.play().catch(() => {}).finally(() => { recovering = false; });
-    }, { once: true });
-    audio.src = `${SRC}?r=${Date.now()}`;   // a fresh request, not a dead cached connection
-    audio.load();
-  }, Math.min(10000, 1000 * 2 ** (retries - 1)));
-}
-audio.addEventListener("play", () => { wantPlay = true; });
-audio.addEventListener("pause", () => { if (!recovering) wantPlay = false; });
-audio.addEventListener("ended", () => { wantPlay = false; localStorage.removeItem(POS_KEY); });
-audio.addEventListener("error", recover);
-audio.addEventListener("waiting", () => { clearTimeout(waitTimer); waitTimer = setTimeout(() => { if (audio.readyState < 3) recover(); }, 15000); });
-audio.addEventListener("playing", () => clearTimeout(waitTimer));
-audio.addEventListener("timeupdate", () => {
-  if (recovering || !audio.currentTime) return;
-  if (audio.currentTime > lastGood + 20) retries = 0;   // playing again for a while: the next drop gets a full set of retries
-  lastGood = audio.currentTime;
-  if (Date.now() - savedAt > 5000) { savedAt = Date.now(); localStorage.setItem(POS_KEY, String(Math.floor(lastGood))); }
+["timeupdate", "play", "pause", "loadedmetadata", "durationchange"].forEach(e => audio.addEventListener(e, renderNow));
+addEventListener("mm-load", () => {   // the player switched mix (or finished restoring after a reload)
+  if (mine() && startAt) { MM.seek(startAt); startAt = 0; }
+  if (mine() && job) MM.setTracks(JOB_ID, tracks);
+  cur = -1; renderNow();
 });
-addEventListener("pagehide", () => { if (audio.currentTime) localStorage.setItem(POS_KEY, String(Math.floor(audio.currentTime))); });
-
-audio.ontimeupdate = renderNow;
-audio.onloadedmetadata = () => {
-  const t = +new URLSearchParams(location.search).get("t");   // ?t=seconds: start at a liked track
-  if (t > 0 && !audio.currentTime) audio.currentTime = t;
-  else if (!t && !audio.currentTime && !recovering) {   // pick up where this phone/browser left off
-    const s = +localStorage.getItem(POS_KEY); if (s > 5 && s < dur() - 30) audio.currentTime = s;
-  }
-  sessionPos();
-  renderTable(); renderNow();
-};
-$("#back").onclick = () => audio.currentTime = Math.max(0, audio.currentTime - 10);
-$("#fwd").onclick = () => audio.currentTime = Math.min(dur(), audio.currentTime + 10);
-$("#prev").onclick = () => prevTrack();
-$("#next").onclick = () => nextTrack();
+MM.hideFor(JOB_ID);   // this page is the big player for this mix: no mini player on top of it
+$("#play").onclick = () => mine() && !audio.paused ? audio.pause() : playAt();
+$("#back").onclick = () => mine() && MM.seek(audio.currentTime - 10);
+$("#fwd").onclick = () => mine() && MM.seek(audio.currentTime + 10);
+$("#prev").onclick = () => mine() && MM.prev();
+$("#next").onclick = () => mine() && MM.next();
+$("#seek").oninput = () => { seeking = true; $("#mix-pos").textContent = fmt($("#seek").value / 1000 * dur()); };
+$("#seek").onchange = () => { seeking = false; const t = $("#seek").value / 1000 * dur(); mine() ? MM.seek(t) : playAt(t); };
 if (IS_ADMIN && $("#add-here")) {
   $("#add-here").onclick = () => {
     if (editing >= 0) return;
@@ -199,11 +152,15 @@ if (IS_ADMIN && $("#add-here")) {
     job = await api("/tracks/revert", {}); tracks = job.tracks; editing = -1; cur = -1; renderTable(); renderNow();
   };
 }
-(async () => { job = await api(""); tracks = job.tracks; renderTable(); renderNow(); })();
+(async () => {
+  job = await api(""); tracks = job.tracks;
+  if (mine() && startAt) { MM.seek(startAt); startAt = 0; }
+  if (mine()) MM.setTracks(JOB_ID, tracks);
+  renderTable(); renderNow();
+})();
 // keep the sticky player (phones) just under the header, and keep the current row visible below it
 function measure() {
-  const h = document.querySelector("header")?.offsetHeight || 57, np = document.querySelector(".np");
-  document.documentElement.style.setProperty("--hdr", h + "px");
+  const np = document.querySelector(".np"); if (!np) return;   // --hdr (header + mini player) is set by player.js
   document.documentElement.style.setProperty("--np", (getComputedStyle(np).position === "sticky" ? np.offsetHeight : 0) + "px");
 }
 addEventListener("resize", measure); measure();
