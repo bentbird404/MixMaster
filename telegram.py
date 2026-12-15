@@ -16,6 +16,7 @@ ENV_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 ENV_CHAT = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 API = "https://api.telegram.org"
 CAPTION_MAX = 1024
+DESC_MAX = 450         # the episode description, before the tracklist
 
 _lock = threading.RLock()
 _cfg = None
@@ -164,7 +165,7 @@ def _hms(sec):
 
 
 def caption(job, link="", duration=None):
-    """HTML caption: show + date, presenter, length, and (if it fits) the tracklist."""
+    """HTML caption: show + date, presenter, length, the episode description, and as much of the tracklist as fits."""
     e = html.escape
     m = job["mix"]
     head = [f"🎛 <b>{e(m.get('album') or '')}</b>"]
@@ -175,14 +176,22 @@ def caption(job, link="", duration=None):
         bits.append(_hms(duration))
     if bits:
         head.append(" · ".join(bits))
+    desc = " ".join((m.get("comments") or "").split())
+    if desc:
+        if len(desc) > DESC_MAX:
+            desc = desc[:DESC_MAX].rsplit(" ", 1)[0] + "…"
+        head.append("\n<i>" + e(desc) + "</i>")
     if link and not link.startswith("https://"):
         head.append(f'<a href="{e(link)}">Listen</a>')   # buttons need https; plain link otherwise
     text = "\n".join(head)
     if _load()["tracklist"] == "on" and job["tracks"]:
-        lines, room = [], CAPTION_MAX - len(text) - 60
+        plain = len(text) - text.count("<b>") * 7 - text.count("<i>") * 7   # tags don't count
+        lines, room = [], CAPTION_MAX - plain - 40
+        if room < 80:
+            return text
         for i, t in enumerate(job["tracks"], 1):
             ln = f"{i}. {t.get('artist') or ''} – {t.get('title') or ''}"
-            if len(ln) + 1 > room:
+            if len(ln) + 1 > room - 20:
                 lines.append(f"… and {len(job['tracks']) - i + 1} more")
                 break
             lines.append(ln)
