@@ -223,3 +223,11 @@ details.inline summary::-webkit-details-marker{display:none}
   #lt-list .lt-side{grid-column:3;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:3px 6px;text-align:left;white-space:normal}
   #lt-list .lt-side>.mut{font-size:12px}
 }
+/* Available Episodes and Favourite Shows on phones: show, artist, date on three lines beside the art, with the buttons as a fourth line under them */
+@media (max-width:600px){
+  #lib .lt-row,.fav-list .lt-row{display:grid;grid-template-columns:52px minmax(0,1fr);grid-template-rows:auto auto;column-gap:12px;row-gap:6px;height:auto;align-items:center}
+  #lib .lt-row .thumb,.fav-list .lt-row .thumb{grid-row:1/3;align-self:center}
+  #lib .lt-main,.fav-list .lt-main{grid-column:2}
+  #lib .lt-side,.fav-list .lt-side{grid-column:2;justify-content:flex-start;flex-wrap:wrap}
+  #lib .lt-side .pill,.fav-list .lt-side .pill{order:9}
+}
