@@ -5,7 +5,7 @@ from flask import Flask, abort, g, jsonify, redirect, render_template, request, 
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
-import applog, auth, auto, bbcparse, catalog, jobs, mailer, requests_store, settings
+import applog, auth, auto, bbcparse, catalog, jobs, mailer, requests_store, settings, telegram
 
 applog.install()
 
@@ -26,6 +26,21 @@ def _done(jid):
 
 
 auth.init(app, _done)
+
+
+def _tg_parts(job):
+    """(listen link, cover bytes, duration) for a Telegram post."""
+    link = mailer.link(f"/job/{job['id']}/listen") if mailer.PUBLIC_URL else ""
+    art = jobs.art_path(job)
+    return link, (open(art, "rb").read() if art else None), jobs.duration(job)
+
+
+def _done_pids():
+    return [j["source"].get("episode_pid") or j["id"] for j in jobs.library() if j["process"]["state"] == "done"]
+
+
+jobs.ON_PROCESS_DONE.append(lambda job: telegram.post_new(job, *_tg_parts(job)))
+telegram.seed(_done_pids())   # set up from .env: only mixes finished from now on are posted
 auto.start()
 
 MIX_FIELDS = ("album", "artist", "year", "genre", "comments")
@@ -183,7 +198,43 @@ def _settings(**kw):
     return render_template("settings.html", s=settings.get(), host_dir=settings.HOST_DIR,
                            deploy_dir=settings.DEPLOY_DIR, auto=auto.load(), next_auto=auto.next_run(),
                            tz=os.environ.get("TZ") or "UTC",
-                           approve_requests=requests_store.needs_approval(), picker=catalog.shows(), **kw)
+                           approve_requests=requests_store.needs_approval(), picker=catalog.shows(),
+                           tg=telegram.summary(), public_url=mailer.PUBLIC_URL, **kw)
+
+
+@app.post("/settings/telegram")
+def settings_telegram():
+    f, act = request.form, request.form.get("action", "save")
+    try:
+        if act == "save":
+            telegram.update(dict(token=f.get("token", ""), chat_id=f.get("chat_id", ""),
+                                 enabled=f.get("enabled", "off"), tracklist=f.get("tracklist", "off")))
+            telegram.seed(_done_pids())
+            return _settings(tg_msg="Saved")
+        if act == "pick":
+            telegram.update(dict(chat_id=f.get("chat_id", "")))
+            telegram.seed(_done_pids())
+            return _settings(tg_msg="Chat chosen. Press Send test to check it")
+        if act == "find":
+            tok = f.get("token", "").strip() or telegram.token()
+            if not tok:
+                raise ValueError("Paste the bot token first")
+            if f.get("token", "").strip():
+                telegram.update(dict(token=tok))
+            chats = telegram.find_chats(tok)
+            return _settings(tg_chats=chats, tg_error=None if chats else
+                             "The bot hasn't seen any chats yet. Add it to your group (or message it), "
+                             "send any message there, then press Find chats again.")
+        if act == "test":
+            done = [j for j in jobs.library() if j["process"]["state"] == "done"]
+            if f.get("sample") and done:
+                telegram.send_test(done[0], *_tg_parts(done[0]))
+                return _settings(tg_msg=f"Sent {done[0]['mix'].get('album')} as a sample")
+            telegram.send_test()
+            return _settings(tg_msg="Test message sent")
+    except Exception as e:
+        return _settings(tg_error=str(e)), 400
+    return redirect(url_for("settings_page") + "#telegram")
 
 
 @app.post("/settings/requests")
