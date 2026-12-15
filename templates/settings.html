@@ -98,6 +98,43 @@
 })();
 </script>
 
+<section class="card" id="telegram">
+  <div class="card-head"><h2>Telegram</h2>{% if tg_msg %}<span class="ok">✓ {{ tg_msg }}</span>{% endif %}</div>
+  <p class="mut">Posts each newly finished mix to a Telegram chat: the cover, show and date, presenter, length, the tracklist (tap to expand) and a Listen button. Each episode is posted once; mixes already in the library when you set this up aren't posted.</p>
+  {% if tg_error %}<div class="warn">{{ tg_error }}</div>{% endif %}
+  {% if not tg.configured %}<details class="mut" style="margin-bottom:8px" open><summary>How to set it up</summary><ol>
+    <li>In Telegram, message <b>@BotFather</b>, send <code>/newbot</code>, pick a name and a username ending in <code>bot</code>. It replies with a token like <code>123456789:AA…</code>. Paste it below.</li>
+    <li>Make a group (or channel) for the posts and add your bot to it. For a channel, make the bot an admin that can post.</li>
+    <li>Send any message in the group (in a channel, post anything), then press <b>Find chats</b> and pick it.</li>
+    <li>Press <b>Send test</b>.</li></ol></details>{% endif %}
+  <form method="post" action="/settings/telegram">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label class="field"><span>Bot token{% if tg.token_from_env %} (from .env){% endif %}</span>
+      <input type="password" name="token" autocomplete="off" {{ 'disabled' if tg.token_from_env }}
+             placeholder="{{ 'Saved, ending ' ~ tg.token[-4:] ~ '. Leave empty to keep it' if tg.token else '123456789:AA…' }}"></label>
+    <label class="field"><span>Chat id{% if tg.chat_from_env %} (from .env){% endif %}</span>
+      <input type="text" name="chat_id" value="{{ tg.chat_id }}" {{ 'disabled' if tg.chat_from_env }} placeholder="Press Find chats, or e.g. -1001234567890"></label>
+    <div class="row">
+      <label class="mut"><input type="checkbox" name="enabled" value="on" {{ 'checked' if tg.enabled }}> Post new mixes</label>
+      <label class="mut"><input type="checkbox" name="tracklist" value="on" {{ 'checked' if tg.tracklist }}> Include the tracklist</label>
+    </div>
+    {% if not public_url %}<div class="warn">MIXMASTER_PUBLIC_URL isn't set in the server's .env, so posts won't have a Listen link.</div>{% endif %}
+    <div class="row" style="margin-top:8px">
+      <button class="primary" name="action" value="save" style="order:9">Save</button>
+      <button name="action" value="find">Find chats</button>
+      {% if tg.configured %}<button name="action" value="test">Send test</button>
+      <button name="action" value="test" onclick="this.form.sample.value='1'">Send a sample mix</button>{% endif %}
+      <input type="hidden" name="sample" value="">
+      <span class="spacer" style="order:8"></span></div>
+  </form>
+  {% if tg_chats %}<table class="users" style="margin-top:10px"><tr><th>Chat the bot has seen</th><th>Type</th><th></th></tr>
+  {% for c in tg_chats %}<tr><td>{{ c.name or c.id }} <span class="mut">{{ c.id }}</span></td><td class="mut">{{ c.type }}</td>
+    <td><form method="post" action="/settings/telegram"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="chat_id" value="{{ c.id }}"><button class="go" name="action" value="pick">Use this</button></form></td></tr>
+  {% endfor %}</table>{% endif %}
+  {% if tg.configured %}<p class="mut" style="margin-bottom:0">{{ 'On' if tg.enabled else 'Off' }} · {{ tg.posted }} episode{{ '' if tg.posted == 1 else 's' }} counted as posted.</p>{% endif %}
+</section>
+
 <section class="card">
   <div class="card-head"><h2>VPN</h2><button id="vpn-switch">Switch server</button></div>
   <div id="vpn-status" class="mut">Checking…</div>

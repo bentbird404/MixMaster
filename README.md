@@ -124,6 +124,15 @@ docker compose exec mixmaster python -c "import mailer; mailer._send('you@exampl
 ```
 Every send is logged: see **Settings → Logs** (search "email"), or `docker compose logs mixmaster | grep -i email`.
 
+## Telegram
+Mixmaster can post each newly finished mix (cover, show, presenter, length, tracklist and a
+Listen button) to a Telegram group or channel. Create a bot with @BotFather (`/newbot`), add it
+to your group (for a channel, as an admin that can post), send a message there, then in
+**Settings → Telegram** paste the token, press **Find chats**, pick the chat and **Send test**.
+Each episode is posted once; mixes already in the library when you set it up are skipped.
+`TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env` work too. The Listen button needs
+`MIXMASTER_PUBLIC_URL` (https).
+
 ## Internet access (reverse proxy)
 Put an HTTPS reverse proxy in front of the app, e.g. Caddy. Your router forwards 443 to the
 server, and a DNS record points your subdomain at it (Cloudflare-proxied works):

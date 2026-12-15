@@ -15,6 +15,7 @@ _lock = threading.RLock()
 JOBS = {}      # id -> dict (the job.json content)
 PROCS = {}     # id -> running ffmpeg Popen (for cancel)
 CANCEL = set() # ids asked to cancel
+ON_PROCESS_DONE = []   # callbacks(job) after a job finishes splitting/saving
 
 
 # ---------- persistence ----------
@@ -401,6 +402,11 @@ def _process(job):
             pr["outputs"].append(f"tracks/ ({len(tracks)} files)")
         pr.update(state="done", step="Done", finished=time.time())
         _jlog(job, "process", f"Done. Saved to {out}")
+        for cb in ON_PROCESS_DONE:
+            try:
+                cb(job)
+            except Exception as e:
+                LOG.warning("after-process hook failed: %s", e)
     except InterruptedError:
         pr.update(state="cancelled", step="Cancelled", finished=time.time())
         _jlog(job, "process", "Cancelled")
