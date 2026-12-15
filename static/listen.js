@@ -21,6 +21,7 @@ function currentIndex(t) { let c = -1; tracks.forEach((x, i) => { if (x.start <=
 
 function renderNow() {
   const t = audio.currentTime, i = currentIndex(t);
+  sessionTrack(i);
   if (i < 0) { $("#np-no").textContent = audio.paused && !t ? "Press play" : "Before the first track"; $("#np-artist").innerHTML = "&nbsp;"; $("#np-title").innerHTML = "&nbsp;"; return; }
   const tr = tracks[i], len = Math.max(0, ends(i) - tr.start), into = t - tr.start;
   $("#np-no").textContent = `Track ${i + 1} of ${tracks.length}`;
@@ -32,7 +33,7 @@ function renderNow() {
   if (i !== cur) {
     cur = i;
     document.querySelectorAll("#table tr[data-i]").forEach(r => r.classList.toggle("cur", +r.dataset.i === i));
-    if (editing < 0) document.querySelector(`#table tr[data-i="${i}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (editing < 0 && !document.hidden) document.querySelector(`#table tr[data-i="${i}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     document.title = `▶ ${tr.artist} – ${tr.title} · Mixmaster`;
   }
 }
@@ -106,17 +107,85 @@ async function save(list, force) {
   } catch (e) { $("#warn").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
 }
 
+// ---------- phones: lock screen controls, background play, recovery ----------
+// The mix is one long file in a plain <audio>, so iOS/Android keep playing it with the screen locked
+// or another app open. These make that hold up: lock-screen track info and ⏮ ⏭, a reconnect when the
+// stream drops (Wi-Fi to mobile data, a proxy closing an idle connection), and resume-where-you-left-off
+// if the phone throws the page away.
+const SRC = audio.getAttribute("src"), ms = "mediaSession" in navigator ? navigator.mediaSession : null;
+const ART = new URL(`/job/${JOB_ID}/art.jpg`, location.href).href, MIX_NAME = $("h1")?.textContent || "Mixmaster";
+const POS_KEY = `mixmaster:pos:${JOB_ID}`;
+let msTrack = null, wantPlay = false, recovering = false, retries = 0, lastGood = 0, waitTimer = null, savedAt = 0;
+
+function prevTrack() { const i = currentIndex(audio.currentTime);
+  const tgt = i > 0 && audio.currentTime - tracks[i].start < 3 ? i - 1 : Math.max(0, i); if (tracks[tgt]) audio.currentTime = tracks[tgt].start; }
+function nextTrack() { const i = currentIndex(audio.currentTime); if (tracks[i + 1]) audio.currentTime = tracks[i + 1].start; }
+const seekTo = t => { t = Math.max(0, Math.min(dur() || t, t)); audio.fastSeek && !audio.paused ? audio.fastSeek(t) : (audio.currentTime = t); };
+
+function sessionTrack(i) {   // lock screen / notification: the current track, the mix as the album
+  if (!ms || i === msTrack || typeof MediaMetadata === "undefined") return;
+  msTrack = i; const tr = tracks[i];
+  ms.metadata = new MediaMetadata({ title: tr ? tr.title || "Untitled" : MIX_NAME, artist: tr ? tr.artist || "" : "",
+    album: MIX_NAME, artwork: [{ src: ART, sizes: "1200x1200", type: "image/jpeg" }] });
+}
+function sessionPos() {
+  if (!ms?.setPositionState || !dur()) return;
+  try { ms.setPositionState({ duration: dur(), playbackRate: audio.playbackRate || 1, position: Math.min(audio.currentTime, dur()) }); } catch {}
+}
+if (ms) {
+  const on = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
+  on("play", () => audio.play()); on("pause", () => audio.pause());
+  on("previoustrack", prevTrack); on("nexttrack", nextTrack);
+  on("seekbackward", d => seekTo(audio.currentTime - (d?.seekOffset || 10)));
+  on("seekforward", d => seekTo(audio.currentTime + (d?.seekOffset || 10)));
+  on("seekto", d => { if (d?.seekTime != null) seekTo(d.seekTime); });
+  ["play", "pause", "seeked", "ratechange", "durationchange"].forEach(e => audio.addEventListener(e, sessionPos));
+  audio.addEventListener("play", () => ms.playbackState = "playing");
+  audio.addEventListener("pause", () => { if (!recovering) ms.playbackState = "paused"; });
+}
+
+// Reconnect: if the stream errors, or sits buffering for 15s while it should be playing, reopen it at the same spot.
+function recover() {
+  if (recovering || !wantPlay || retries >= 6) return;
+  recovering = true; retries++; clearTimeout(waitTimer);
+  const at = lastGood;
+  setTimeout(() => {
+    audio.addEventListener("loadedmetadata", () => {
+      audio.currentTime = at;
+      audio.play().catch(() => {}).finally(() => { recovering = false; });
+    }, { once: true });
+    audio.src = `${SRC}?r=${Date.now()}`;   // a fresh request, not a dead cached connection
+    audio.load();
+  }, Math.min(10000, 1000 * 2 ** (retries - 1)));
+}
+audio.addEventListener("play", () => { wantPlay = true; });
+audio.addEventListener("pause", () => { if (!recovering) wantPlay = false; });
+audio.addEventListener("ended", () => { wantPlay = false; localStorage.removeItem(POS_KEY); });
+audio.addEventListener("error", recover);
+audio.addEventListener("waiting", () => { clearTimeout(waitTimer); waitTimer = setTimeout(() => { if (audio.readyState < 3) recover(); }, 15000); });
+audio.addEventListener("playing", () => clearTimeout(waitTimer));
+audio.addEventListener("timeupdate", () => {
+  if (recovering || !audio.currentTime) return;
+  if (audio.currentTime > lastGood + 20) retries = 0;   // playing again for a while: the next drop gets a full set of retries
+  lastGood = audio.currentTime;
+  if (Date.now() - savedAt > 5000) { savedAt = Date.now(); localStorage.setItem(POS_KEY, String(Math.floor(lastGood))); }
+});
+addEventListener("pagehide", () => { if (audio.currentTime) localStorage.setItem(POS_KEY, String(Math.floor(audio.currentTime))); });
+
 audio.ontimeupdate = renderNow;
 audio.onloadedmetadata = () => {
   const t = +new URLSearchParams(location.search).get("t");   // ?t=seconds: start at a liked track
   if (t > 0 && !audio.currentTime) audio.currentTime = t;
+  else if (!t && !audio.currentTime && !recovering) {   // pick up where this phone/browser left off
+    const s = +localStorage.getItem(POS_KEY); if (s > 5 && s < dur() - 30) audio.currentTime = s;
+  }
+  sessionPos();
   renderTable(); renderNow();
 };
 $("#back").onclick = () => audio.currentTime = Math.max(0, audio.currentTime - 10);
 $("#fwd").onclick = () => audio.currentTime = Math.min(dur(), audio.currentTime + 10);
-$("#prev").onclick = () => { const i = currentIndex(audio.currentTime);
-  const tgt = i > 0 && audio.currentTime - tracks[i].start < 3 ? i - 1 : Math.max(0, i); if (tracks[tgt]) audio.currentTime = tracks[tgt].start; };
-$("#next").onclick = () => { const i = currentIndex(audio.currentTime); if (tracks[i + 1]) audio.currentTime = tracks[i + 1].start; };
+$("#prev").onclick = () => prevTrack();
+$("#next").onclick = () => nextTrack();
 if (IS_ADMIN && $("#add-here")) {
   $("#add-here").onclick = () => {
     if (editing >= 0) return;

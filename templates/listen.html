@@ -32,7 +32,7 @@
 </section>
 <script>const JOB_ID = {{ job.id|tojson }}, IS_ADMIN = false,   // the player is the same for everyone; editing is on the Advanced mode page
   CAN_LIKE = {{ 'true' if job.process.state == 'done' else 'false' }}, PID_KEY = {{ pid_key|tojson }}, LIKED_TRACKS = new Set({{ liked_tracks|tojson }});</script>
-<script src="{{ url_for('static', filename='listen.js') }}?v=8"></script>
+<script src="{{ url_for('static', filename='listen.js') }}?v=9"></script>
 <script>document.addEventListener("click", async e => {   // 👀 like: count only, never who
   const b = e.target.closest("[data-like]"); if (!b) return;
   const on = !b.classList.contains("on");
