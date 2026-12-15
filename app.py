@@ -9,6 +9,7 @@ import applog, auth, auto, bbcparse, catalog, jobs, mailer, requests_store, sett
 
 applog.install()
 
+AUDIO_CHUNK = 4 * 1024 * 1024   # bytes per audio Range reply (about 100 s of 320k AAC)
 ALLOW_FETCH = os.environ.get("MIXMASTER_ALLOW_FETCH", "1") == "1"
 app = Flask(__name__)
 app.jinja_env.filters["hostpath"] = settings.host_path
@@ -438,7 +439,17 @@ def audio(jid):
         abort(404)
     p = jobs.audio_path(job)
     mt = "audio/mpeg" if p.endswith(".mp3") else "audio/mp4"
-    return send_file(p, mimetype=mt, conditional=True)  # Range requests for seeking
+    # Answer an open-ended Range ("bytes=N-", what players send) with at most AUDIO_CHUNK bytes; the
+    # player asks again for the next part. One request then can't hold a server thread, and a long-lived
+    # connection, for a whole mix while a phone sits locked: proxies, VPNs and mobile networks drop
+    # those, and with nothing to fall back on playback stopped.
+    m = re.fullmatch(r"bytes=(\d+)-", request.headers.get("Range", "").strip())
+    if m:
+        start = int(m.group(1))
+        request.environ["HTTP_RANGE"] = f"bytes={start}-{start + AUDIO_CHUNK - 1}"
+    resp = send_file(p, mimetype=mt, conditional=True)  # Range requests for seeking
+    resp.headers["Cache-Control"] = "private, no-transform"
+    return resp
 
 
 @app.get("/job/<jid>/cue")
