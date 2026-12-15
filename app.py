@@ -1,7 +1,7 @@
 """Mixmaster web app: BBC Sounds mix -> tagged raw file and/or split tracks."""
 import io, logging, os, re, sys, time, zipfile
 
-from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
@@ -179,13 +179,15 @@ def about():
 @app.route("/settings", methods=["GET", "POST"])
 def settings_page():
     saved, error = False, None
+    tg = session.pop("tg_flash", None) or {}
     if request.method == "POST":
         try:
             settings.update(request.form.to_dict())
             saved = True
         except ValueError as e:
             error = str(e)
-    return _settings(saved=saved, error=error)
+    return _settings(saved=saved, error=error, tg_msg=tg.get("msg"), tg_error=tg.get("error"),
+                     tg_chats=tg.get("chats"))
 
 
 @app.get("/api/logs")
@@ -202,6 +204,18 @@ def _settings(**kw):
                            tg=telegram.summary(), public_url=mailer.PUBLIC_URL, **kw)
 
 
+@app.get("/settings/<path:sub>")
+def settings_sub(sub):
+    """The Settings forms post to /settings/...; a reload or Back there shouldn't show an error."""
+    return redirect(url_for("settings_page") + "#" + sub.split("/")[0])
+
+
+def _tg_done(msg=None, error=None, chats=None):
+    """Post/redirect/get: the result is shown on /settings, so a reload never re-posts."""
+    session["tg_flash"] = dict(msg=msg, error=error, chats=chats)
+    return redirect(url_for("settings_page") + "#telegram")
+
+
 @app.post("/settings/telegram")
 def settings_telegram():
     f, act = request.form, request.form.get("action", "save")
@@ -210,11 +224,11 @@ def settings_telegram():
             telegram.update(dict(token=f.get("token", ""), chat_id=f.get("chat_id", ""),
                                  enabled=f.get("enabled", "off"), tracklist=f.get("tracklist", "off")))
             telegram.seed(_done_pids())
-            return _settings(tg_msg="Saved")
+            return _tg_done("Saved")
         if act == "pick":
             telegram.update(dict(chat_id=f.get("chat_id", "")))
             telegram.seed(_done_pids())
-            return _settings(tg_msg="Chat chosen. Press Send test to check it")
+            return _tg_done("Chat chosen. Press Send test to check it")
         if act == "find":
             tok = f.get("token", "").strip() or telegram.token()
             if not tok:
@@ -222,19 +236,19 @@ def settings_telegram():
             if f.get("token", "").strip():
                 telegram.update(dict(token=tok))
             chats = telegram.find_chats(tok)
-            return _settings(tg_chats=chats, tg_error=None if chats else
-                             "The bot hasn't seen any chats yet. Add it to your group (or message it), "
-                             "send any message there, then press Find chats again.")
+            return _tg_done(chats=chats, error=None if chats else
+                            "The bot hasn't seen any chats yet. In your group send /start (or any message "
+                            "that mentions the bot), then press Find chats again within a day.")
         if act == "test":
             done = [j for j in jobs.library() if j["process"]["state"] == "done"]
             if f.get("sample") and done:
                 telegram.send_test(done[0], *_tg_parts(done[0]))
-                return _settings(tg_msg=f"Sent {done[0]['mix'].get('album')} as a sample")
+                return _tg_done(f"Sent {done[0]['mix'].get('album')} as a sample")
             telegram.send_test()
-            return _settings(tg_msg="Test message sent")
+            return _tg_done("Test message sent")
     except Exception as e:
-        return _settings(tg_error=str(e)), 400
-    return redirect(url_for("settings_page") + "#telegram")
+        return _tg_done(error=str(e))
+    return _tg_done()
 
 
 @app.post("/settings/requests")
