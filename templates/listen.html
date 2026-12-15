@@ -12,9 +12,10 @@
     <div class="np-title" id="np-title">&nbsp;</div>
     <div class="np-bar"><div id="np-bar"></div></div>
     <div class="row mut" style="font-size:13px;margin-top:3px"><span id="np-pos">0:00</span><span class="spacer"></span><span id="np-len"></span></div>
-    <audio id="audio" controls preload="metadata" src="/job/{{ job.id }}/audio"></audio>
+    <div class="np-seek"><input type="range" class="seek" id="seek" min="0" max="1000" value="0" aria-label="Position in the mix">
+      <div class="row mut" style="font-size:12px"><span id="mix-pos">0:00</span><span class="spacer"></span><span id="mix-len"></span></div></div>
     <div class="row np-ctl" style="margin-top:8px">
-      <button id="prev" title="Previous track">⏮<span class="lbl"> Prev</span></button><button id="back" title="Back 10 seconds">−10s</button>
+      <button id="play" class="primary np-play" title="Play or pause"></button><button id="prev" title="Previous track">⏮<span class="lbl"> Prev</span></button><button id="back" title="Back 10 seconds">−10s</button>
       <button id="fwd" title="Forward 10 seconds">+10s</button><button id="next" title="Next track"><span class="lbl">Next </span>⏭</button>
       <span class="spacer"></span>
       {% if job.process.state == 'done' and pid %}<button class="ibtn like{{ ' on' if liked }}" data-like="{{ pid }}" title="{{ 'You like this. Tap to undo' if liked else 'Like this mix' }}">👀<span>{{ likes or '' }}</span></button>{% endif %}
@@ -32,7 +33,7 @@
 </section>
 <script>const JOB_ID = {{ job.id|tojson }}, IS_ADMIN = false,   // the player is the same for everyone; editing is on the Advanced mode page
   CAN_LIKE = {{ 'true' if job.process.state == 'done' else 'false' }}, PID_KEY = {{ pid_key|tojson }}, LIKED_TRACKS = new Set({{ liked_tracks|tojson }});</script>
-<script src="{{ url_for('static', filename='listen.js') }}?v=9"></script>
+<script src="{{ url_for('static', filename='listen.js') }}?v=10"></script>
 <script>document.addEventListener("click", async e => {   // 👀 like: count only, never who
   const b = e.target.closest("[data-like]"); if (!b) return;
   const on = !b.classList.contains("on");

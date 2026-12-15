@@ -2,14 +2,14 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf_token }}">
 <title>{% block title %}Mixmaster{% endblock %}</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=26">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=27">
 <script>
 // Every POST from page scripts carries the session's CSRF token.
 (() => { const tok = document.querySelector('meta[name=csrf]').content, f = window.fetch;
   window.fetch = (url, o = {}) => { if (o.method && o.method !== "GET") o.headers = { ...(o.headers || {}), "X-CSRF": tok }; return f(url, o); }; })();
 </script>
 </head><body>
-<header><a class="brand" href="/">Mix<span>master</span></a>
+<div class="top"><header><a class="brand" href="/">Mix<span>master</span></a>
 <nav>{% set p = request.path %}
 {% if user or not auth_on %}
 <a href="/" class="{{ 'on' if p == '/' or p.startswith('/job') }}">Home</a>
@@ -20,5 +20,8 @@
 {% if user %}<form class="logout" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token }}">
   <a class="mut" href="/account" title="Your account">{{ user }}</a> <button class="link">Log out</button></form>{% endif %}
 </header>
+<div id="mini" class="mini" hidden></div></div>
+<div id="mm-host" hidden></div>
+<script src="{{ url_for('static', filename='player.js') }}?v=1"></script>
 <main>{% block body %}{% endblock %}</main>
 </body></html>
