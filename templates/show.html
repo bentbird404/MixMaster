@@ -17,8 +17,8 @@
 
 <section class="card" id="podcast">
   <h2>Subscribe as a podcast</h2>
-  <p class="mut">Listen in Apple Podcasts or Overcast, and in the car with CarPlay. New mixes of this show turn up as new episodes, with a chapter for each track. This link is yours: anyone with it can listen, and you can reset it on <a href="/account#podcasts">your listener page</a>.</p>
-  {{ subscribe(feed.show, feed.overcast.show) }}
+  <p class="mut">Listen in Apple Podcasts or Overcast, and in the car with CarPlay. Subscribing also makes it one of your favourite shows, and new episodes are downloaded and split automatically as BBC puts them out, so they turn up as new episodes, with a chapter for each track. This link is yours: anyone with it can listen, and you can reset it on <a href="/account#podcasts">your listener page</a>.</p>
+  {{ subscribe(feed.show, feed.overcast.show, sh.name) }}
 </section>
 
 <section class="card" id="mixes">
@@ -37,7 +37,7 @@
 <script>const SHOW_BRAND = {{ sh.brand|tojson }};</script>
 <script src="{{ url_for('static', filename='show.js') }}?v=1"></script>
 {% endif %}
-<script src="{{ url_for('static', filename='subscribe.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='subscribe.js') }}?v=2"></script>
 <script src="{{ url_for('static', filename='favs.js') }}?v=1"></script>
 <script>document.addEventListener("click", async e => {   // 👀 like: count only, never who
   const b = e.target.closest("[data-like]"); if (!b) return;

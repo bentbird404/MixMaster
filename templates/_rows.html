@@ -16,14 +16,15 @@
 {% endmacro %}
 
 {# Podcast subscribe buttons for one feed. Needs static/subscribe.js on the page. #}
-{% macro subscribe(url, overcast) %}
-<div class="sub">
+{% macro subscribe(url, overcast, show="") %}
+<div class="sub"{% if show %} data-show="{{ show }}"{% endif %}>
   <div class="row">
     <button type="button" class="primary" data-apple="{{ url }}">Apple Podcasts</button>
-    <a class="btn" href="{{ overcast }}">Overcast</a>
+    <a class="btn" href="{{ overcast }}" data-overcast>Overcast</a>
     <button type="button" data-copy="{{ url }}">Copy link</button>
   </div>
   <p class="mut sub-help" hidden></p>
+  <p class="ok sub-auto" hidden></p>
   <input type="text" class="sub-url" readonly value="{{ url }}" aria-label="Podcast feed link" onfocus="this.select()">
 </div>
 {% endmacro %}

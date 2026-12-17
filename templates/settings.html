@@ -56,7 +56,7 @@
   <p class="mut">New episodes of these shows are queued and split with the default output on the schedule below ({{ tz }}). Only episodes released on or after the day a show is added are fetched. When a check finds several, they're queued 2 minutes apart.</p>
   {% if auto_error %}<div class="warn">{{ auto_error }}</div>{% endif %}
   {% if auto.shows %}<table class="users"><tr><th>Show</th><th>Since</th><th></th></tr>
-  {% for sh in auto.shows %}<tr><td>{{ sh.title }}</td><td class="mut">{{ sh.added }}</td>
+  {% for sh in auto.shows %}<tr><td>{{ sh.title }}{% if sh.by %} <span class="mut" title="Added when they subscribed to its podcast feed">· {{ sh.by }} subscribed</span>{% endif %}</td><td class="mut">{{ sh.added }}</td>
     <td><form method="post" action="/settings/auto"><input type="hidden" name="csrf" value="{{ csrf_token }}">
       <input type="hidden" name="action" value="remove"><input type="hidden" name="show" value="{{ sh.title }}">
       <button class="icon danger">Remove</button></form></td></tr>{% endfor %}</table>
