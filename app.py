@@ -530,7 +530,14 @@ def _feed_base():
     return mailer.PUBLIC_URL or request.url_root.rstrip("/")
 
 
+def _podcasts_ok(name=None):
+    """Podcast feeds are for hosts (and the admin) only."""
+    return auth.user_type(name or _me()) == "host"
+
+
 def _feed_urls(show_slug=None):
+    if not _podcasts_ok():
+        return None
     tok = feeds.token_for(_me())
     base = f"{_feed_base()}/podcast/{tok}"
     from urllib.parse import quote
@@ -556,6 +563,8 @@ def show_page(show_slug):
 @app.post("/api/subscribe")
 def api_subscribe():
     """Subscribing to a show's feed: make it a favourite and download its new episodes automatically."""
+    if not _podcasts_ok():
+        return jsonify(error="Podcast feeds are for hosts"), 403
     sh = _shows().get(feeds.slug(str(request.get_json(force=True).get("show") or "")))
     if not sh:
         return jsonify(error="No such show"), 404
@@ -572,7 +581,8 @@ def api_subscribe():
 
 @app.post("/account/feeds/reset")
 def feeds_reset():
-    feeds.token_for(_me(), reset=True)
+    if _podcasts_ok():
+        feeds.token_for(_me(), reset=True)
     return redirect(url_for("account") + "#podcasts")
 
 
@@ -583,7 +593,8 @@ def _feed_user(token):
         return None
     if u == auth.ADMIN_USER or not auth.ENABLED:
         return u
-    return u if (auth.load_users().get(u) or {}).get("status") == "active" else None
+    ok = (auth.load_users().get(u) or {}).get("status") == "active" and _podcasts_ok(u)
+    return u if ok else None   # listeners' links stop working; they work again if made a host
 
 
 def _rss(body):

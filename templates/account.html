@@ -13,14 +13,14 @@
   </div>
 </section>
 
-<section class="card" id="podcasts">
+{% if feed %}<section class="card" id="podcasts">
   <h2>Podcast feeds</h2>
   <p class="mut">Listen in Apple Podcasts or Overcast, and in the car with CarPlay. Each show has its own feed on its page under <a href="/shows">Shows</a>; this one has every mix. Your feed links are private to you: anyone with one can listen, so keep them to yourself.</p>
   {{ subscribe(feed.all, feed.overcast.all) }}
   <form method="post" action="/account/feeds/reset" style="margin-top:12px" onsubmit="return confirm('Make new feed links? The podcast apps you subscribed with stop getting mixes until you subscribe again.')">
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <button class="link mut" title="Stops every feed link you've given out">Reset my feed links</button></form>
-</section>
+</section>{% endif %}
 <script src="{{ url_for('static', filename='subscribe.js') }}?v=2"></script>
 
 <section class="card" id="mixes">
