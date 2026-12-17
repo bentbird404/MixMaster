@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
 <link rel="manifest" href="{{ url_for('static', filename='icons/site.webmanifest') }}">
 <meta name="apple-mobile-web-app-title" content="Mixmaster"><meta name="theme-color" content="#151515">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=29">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=30">
 <script>
 // Every POST from page scripts carries the session's CSRF token.
 (() => { const tok = document.querySelector('meta[name=csrf]').content, f = window.fetch;
@@ -28,6 +28,6 @@
 </header>
 <div id="mini" class="mini" hidden></div></div>
 <div id="mm-host" hidden></div>
-<script src="{{ url_for('static', filename='player.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='player.js') }}?v=2"></script>
 <main>{% block body %}{% endblock %}</main>
 </body></html>

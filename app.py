@@ -1,20 +1,21 @@
 """Mixmaster web app: BBC Sounds mix -> tagged raw file and/or split tracks."""
 import io, logging, os, re, sys, time, zipfile
 
-from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
+from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
-import applog, auth, auto, bbcparse, catalog, feeds, jobs, mailer, requests_store, settings, telegram
+import applog, auth, auto, bbcparse, catalog, feeds, jobs, mailer, requests_store, settings, stream, telegram
 
 applog.install()
+LOG = logging.getLogger("mixmaster")
 
 AUDIO_CHUNK = 4 * 1024 * 1024   # bytes per audio Range reply (about 100 s of 320k AAC)
 ALLOW_FETCH = os.environ.get("MIXMASTER_ALLOW_FETCH", "1") == "1"
 app = Flask(__name__)
 app.jinja_env.filters["hostpath"] = settings.host_path
 app.jinja_env.filters["datetime"] = lambda ts: auto.datetime.fromtimestamp(ts, auto._tz()).strftime("%a %d %b, %H:%M")
-app.jinja_env.filters["edition"] = lambda j: "Modified" if jobs.modified(j) else "Stream"
+app.jinja_env.filters["edition"] = lambda j: "Modified" if jobs.modified(j) else "Original"
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB uploads
 jobs.load_all()
 jobs.start_queue()
@@ -55,7 +56,7 @@ def _view(job):
     """Job JSON for the browser, plus computed fields."""
     if not auth.is_admin():   # viewers get what the listen page needs
         return dict(id=job["id"], mix=job["mix"], tracks=job["tracks"], duration=jobs.duration(job),
-                    edition="Modified" if jobs.modified(job) else "Stream")
+                    edition="Modified" if jobs.modified(job) else "Original")
     d = dict(job)
     d["duration"] = jobs.duration(job)
     d["cue"] = jobs.cue_text(job)
@@ -89,13 +90,39 @@ def _lib_rows(lib):
     return rows
 
 
+def _lib_json(rows):
+    """Library rows for the Episodes list on the home page (rendered in the browser)."""
+    out = []
+    for r in rows:
+        j = r["j"]
+        a, p = j["audio"]["state"], j["process"]["state"]
+        state = "split" if p == "done" else "processing" if p in ("waiting", "running") else \
+            "downloading" if a == "downloading" else "downloaded" if a == "ready" else "notdl"
+        out.append(dict(id=j["id"], pid=r["pid"], show=r["show"], bbc_show=r["bbc_show"], title=r["artist"],
+                        rel=r["date"], dl=j["process"].get("finished") or j["audio"].get("finished") or j["created"],
+                        state=state, audio=a == "ready", requested=r["requested"], likes=r["likes"], liked=r["liked"],
+                        edition=app.jinja_env.filters["edition"](j), progress=j["audio"].get("progress") or 0,
+                        out=(settings.host_path(j["process"].get("outdir")) or "") if auth.is_admin() else "",
+                        album=j["mix"].get("album", "") if auth.is_admin() else ""))
+    return out
+
+
+def _my_lib():
+    lib = jobs.library()
+    return lib if auth.is_admin() else [j for j in lib if j["process"]["state"] == "done"]
+
+
+@app.get("/api/episodes/library")
+def api_lib_rows():
+    """The library part of the home page's Episodes list, to refresh it without reloading the page."""
+    return jsonify(_lib_json(_lib_rows(_my_lib())))
+
+
 @app.get("/")
 def index(error=None, status=200):
-    lib = jobs.library()
-    if not auth.is_admin():
-        lib = [j for j in lib if j["process"]["state"] == "done"]
-    return render_template("index.html", rows=_lib_rows(lib), favs=auth.favourites(), all_shows=_all_show_names(lib),
-                           picker=catalog.shows(), allow_fetch=ALLOW_FETCH, error=error), status
+    return render_template("index.html", lib=_lib_json(_lib_rows(_my_lib())), favs=auth.favourites(),
+                           picker=catalog.shows(), allow_fetch=ALLOW_FETCH, error=error,
+                           me=g.get("user") or ""), status
 
 
 @app.post("/new")
@@ -779,6 +806,39 @@ def api_delete(jid):
     job = _job(jid)
     removed = jobs.delete(job, files=bool(request.get_json(force=True).get("files")))
     return jsonify(ok=True, removed=removed)
+
+
+# ---------- streaming episodes that aren't downloaded ----------
+
+def _streamable(pid):
+    if not bbcparse.PID_RE.fullmatch(pid or "") or not ALLOW_FETCH:
+        abort(404)
+    if not auth.is_admin() and pid in catalog.hidden():
+        abort(404)
+
+
+@app.get("/api/stream/<pid>")
+def api_stream(pid):
+    """Name, tracks, duration and art of a BBC episode, for the player."""
+    _streamable(pid)
+    try:
+        d = stream.info(pid)
+    except Exception as e:
+        LOG.warning("stream info %s: %s", pid, e)
+        return jsonify(error="Couldn't read the episode from BBC Sounds"), 502
+    return jsonify({k: d[k] for k in ("pid", "name", "show", "title", "date", "duration", "art", "tracks")})
+
+
+@app.get("/stream/<pid>/audio")
+def stream_audio(pid):
+    """The episode's audio, live from BBC through the server. ?t= starts that many seconds in."""
+    _streamable(pid)
+    try:
+        body = stream.open_audio(pid, request.args.get("t", 0, type=int))
+    except Exception as e:
+        return jsonify(error=str(e)), 503
+    return Response(body, mimetype="audio/aac", direct_passthrough=True,
+                    headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @app.get("/api/library")

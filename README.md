@@ -14,22 +14,27 @@ BBC Sounds streams only play in the UK, so the app runs inside a
 ## What it does
 
 **Home page (admin)**
-- **Available Episodes**: your finished and in-progress mixes. Search, sort by *Latest
-  released* or *Latest downloaded*, filter to *Requested*. Each row has listen, edit,
-  download (zip) and delete.
-- **User Requests**: episodes users asked for. Approve (queues it to download and split) or
-  decline. Approved requests that got stuck (download failed or taken off the queue) show
-  here with Retry and Remove.
-- **Request an Episode**: the latest episodes from a BBC Sounds category (default: Dance &
-  Electronica, newest first), with search, expiry badges and "have it" marks. Tick episodes
-  and press **Queue selected**, or **Hide** to take them off users' list (they can't request
-  them; tick and **Unhide** to bring them back). With *Auto process with defaults* on, they're downloaded and
-  split without stopping. Episodes BBC put out before they air show the day they became
-  available, plus "airs <date>".
-- **Show picker**: shows listed in Settings → Show picker get their own entry in a dropdown
-  on Request an Episode (for you and for users). Picking one lists all of that show's
-  available episodes, which helps with shows that put out several at once. A show's page is
-  only read from BBC when someone picks it, then cached for an hour.
+- **Episodes**: one list of everything, newest first: mixes in the library and the latest
+  episodes on BBC Sounds (default category: Dance & Electronica). Each row says where it is:
+  *Split*, *Stream* (on BBC, not downloaded), *Requested*, *Queued*/*Downloading*, *Hidden*,
+  with expiry badges. Episodes BBC no longer offers drop off the list unless they're here.
+  - Tabs **All · Split · Stream · Requested**, plus **★ Favs** (your favourite shows, marked ★
+    after the name) and **👀 Liked** (mixes anyone liked). Search, sort (newest, recently split,
+    expiring soonest) and a show dropdown.
+  - On a wide screen, tick rows (or **Select all N shown**) and **Approve**, **Decline**,
+    **Hide**/**Unhide** (users can't see or request hidden ones) or **Queue** them. So: pick
+    *Requested*, select all, Approve; or pick a show, select all, Queue. With *Auto process* on,
+    they're downloaded and split without stopping.
+  - On a phone the list is simpler: **All · Liked · Favs**, a show dropdown and search, with
+    one-tap buttons on each row (queue, approve). Checkboxes for hiding and queueing are on the
+    show pages.
+  - **▶ on a Stream row plays it straight from BBC**: the server fetches BBC's stream over the
+    VPN and passes it on as it plays (stream.py). Nothing is saved; seeking restarts the stream
+    at that point. At most 6 play at once; a paused stream lets go after 30 seconds.
+- **Show picker**: shows listed in Settings → Show picker are in the Episodes show dropdown
+  (for you and for users). Picking one lists all of that show's available episodes, which
+  helps with shows that put out several at once. A show's page is only read from BBC when
+  someone picks it (or it's one of your favourites), then cached for an hour.
 - **Queue**: downloads run one at a time, even with the page closed. **Start queue**
   retries anything that failed and restarts the queue if it ever stops.
 - **Add unlisted**: paste a BBC Sounds episode link, or upload a saved episode page, for
@@ -47,9 +52,10 @@ BBC Sounds streams only play in the UK, so the app runs inside a
 a download button. On a phone the player stays put while the tracks scroll.
 
 **Standard users** see only finished mixes and can:
-- listen and download in **Available Episodes**. Rows show *Stream* (as broadcast) or
-  *Modified* (edited by the admin), and a green *Requested* tag on episodes they asked for.
-- ask for episodes in **Request an Episode**, from the list or by pasting a BBC Sounds link.
+- listen to and download split mixes in **Episodes**, stream episodes that aren't
+  downloaded yet, and filter by favourite shows or liked mixes. The listen page shows
+  *Original* (as broadcast) or *Modified* (edited by the admin).
+- request episodes with the ⊕ button on a *Stream* row, or by pasting a BBC Sounds link.
   They're emailed when it's ready. Requests nobody acts on drop off after 30 days, or
   sooner if BBC stops offering the episode.
 
