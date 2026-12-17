@@ -30,9 +30,11 @@ TOTP_FILE = os.path.join(STATE, "admin_totp.json")
 SECRET_FILE = os.path.join(STATE, "secret_key")
 
 # endpoints anyone may reach, and the ones a viewer may reach
-PUBLIC = {"login", "login_otp", "signup", "confirm", "static", "healthz"}
+PUBLIC = {"login", "login_otp", "signup", "confirm", "static", "healthz",
+          "podcast_all", "podcast_show", "podcast_ep"}   # podcast feeds check their own secret link
 VIEWER = {"index", "logout", "account", "listen_page", "audio", "art", "zipped", "api_job",
-          "api_latest", "api_show", "api_picker", "api_favourite", "api_like", "api_track_like", "liked_tracks_csv", "api_requests", "api_request_add"}
+          "api_latest", "api_show", "api_picker", "api_favourite", "api_like", "api_track_like", "liked_tracks_csv", "api_requests", "api_request_add",
+          "shows_page", "show_page", "feeds_reset"}
 VIEWER_JOB = {"listen_page", "audio", "art", "zipped", "api_job"}   # only finished mixes
 
 MAX_FAILS, WINDOW = 5, 15 * 60        # 5 wrong tries per 15 minutes, per IP and per name
@@ -108,7 +110,7 @@ def init(app, job_done):
         r.headers.setdefault("X-Frame-Options", "DENY")
         r.headers.setdefault("X-Content-Type-Options", "nosniff")
         r.headers.setdefault("Referrer-Policy", "same-origin")
-        if request.endpoint not in ("static", "audio", "art", "zipped"):
+        if request.endpoint not in ("static", "audio", "art", "zipped", "podcast_all", "podcast_show", "podcast_ep"):
             r.headers.setdefault("Cache-Control", "no-store")
         return r
 

@@ -133,6 +133,20 @@ Each episode is posted once; mixes already in the library when you set it up are
 `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env` work too. The Listen button needs
 `MIXMASTER_PUBLIC_URL` (https).
 
+## Shows and podcast feeds
+
+**Shows** (in the menu) lists every show, and each show has a page with its ready mixes, its other
+episodes on BBC Sounds to request, a favourite button, and a podcast feed. Subscribe to a show in
+Apple Podcasts or Overcast (and so listen in CarPlay): **Apple Podcasts** copies the link to paste in
+Library → ⋯ → Follow a Show by URL; **Overcast** opens Overcast's Add URL. Your listener page has a feed
+with every mix, and **Reset my feed links**.
+
+Podcast apps can't log in, so each user's feed links carry a private token
+(`DATA/.mixmaster/feeds.json`); they stop working if the user is turned off. Feeds need
+`MIXMASTER_PUBLIC_URL` (https) so the links work away from home. Episodes have a chapter per track: the
+first time a feed lists a mix, Mixmaster makes a chaptered copy of its audio (`podcast.m4a` in its work
+folder, a remux without re-encoding, about the size of the mix) and serves the plain audio until then.
+
 ## Internet access (reverse proxy)
 Put an HTTPS reverse proxy in front of the app, e.g. Caddy. Your router forwards 443 to the
 server, and a DNS record points your subdomain at it (Cloudflare-proxied works):

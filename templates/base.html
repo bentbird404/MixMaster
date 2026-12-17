@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{ csrf_token }}">
 <title>{% block title %}Mixmaster{% endblock %}</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=27">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=29">
 <script>
 // Every POST from page scripts carries the session's CSRF token.
 (() => { const tok = document.querySelector('meta[name=csrf]').content, f = window.fetch;
@@ -13,6 +13,7 @@
 <nav>{% set p = request.path %}
 {% if user or not auth_on %}
 <a href="/" class="{{ 'on' if p == '/' or p.startswith('/job') }}">Home</a>
+<a href="/shows" class="{{ 'on' if p.startswith('/shows') }}">Shows</a>
 {% if is_admin %}<a href="/users" class="{{ 'on' if p == '/users' }}">Users{% if pending_users %} <span class="count">{{ pending_users }}</span>{% endif %}</a>
 <a href="/about" class="{{ 'on' if p == '/about' }}">About</a>
 <a href="/settings" class="{{ 'on' if p == '/settings' }}">Settings</a>{% endif %}

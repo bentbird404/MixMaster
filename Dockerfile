@@ -13,6 +13,6 @@ ENV MIXMASTER_DATA=/data/mixes PORT=8095 HOME=/tmp \
 EXPOSE 8095
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8095/healthz', timeout=4)"
-# One worker: jobs are held in memory. Logs go to stdout.
-CMD ["gunicorn", "-w", "1", "--threads", "8", "-b", "0.0.0.0:8095", "--timeout", "900", \
+# One worker: jobs are held in memory. 16 threads: podcast apps download whole mixes. Logs go to stdout.
+CMD ["gunicorn", "-w", "1", "--threads", "16", "-b", "0.0.0.0:8095", "--timeout", "900", \
      "--worker-tmp-dir", "/tmp", "--access-logfile", "-", "--error-logfile", "-", "app:app"]
