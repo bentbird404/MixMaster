@@ -8,6 +8,8 @@ header .brand span{color:var(--acc)}
 header nav a{color:var(--mut);text-decoration:none;margin-right:16px}
 header nav a.on,header nav a:hover{color:var(--fg)}
 main{max-width:980px;margin:0 auto;padding:20px 16px 80px}
+footer.ver{max-width:980px;margin:-56px auto 0;padding:0 16px 24px;text-align:center}footer.ver a{color:var(--mut)}footer.ver a.upd{color:var(--warn);font-weight:600}
+.vlist{margin:8px 0 0;padding-left:18px;font-size:13px}.vlist code{color:var(--mut)}
 h1{font-size:24px;margin:8px 0 4px} h2{font-size:17px;margin:0} h3{font-size:15px;margin:16px 0 6px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:16px 0}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}

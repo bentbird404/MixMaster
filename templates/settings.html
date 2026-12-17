@@ -136,6 +136,37 @@
   {% if tg.configured %}<p class="mut" style="margin-bottom:0">{{ 'On' if tg.enabled else 'Off' }} · {{ tg.posted }} episode{{ '' if tg.posted == 1 else 's' }} counted as posted.</p>{% endif %}
 </section>
 
+<section class="card" id="version">
+  <div class="card-head"><h2>Version</h2><button id="ver-check">Check for updates</button></div>
+  {% if build.sha %}<div>Running <a href="https://github.com/{{ build.repo }}/commit/{{ build.sha }}" target="_blank" rel="noopener"><code>{{ build.short }}</code></a>
+    {{ build.subject }}</div>
+  <div class="mut">Committed {{ build.date_label }}{% if build.branch %} · branch <code>{{ build.branch }}</code>{% endif %}</div>
+  {% else %}<div class="mut">This build doesn't know its commit. It was built from a folder without git history.</div>{% endif %}
+  <div id="ver-status" class="mut" style="margin-top:10px">Checking GitHub…</div>
+</section>
+<script>
+(() => {
+  const box = document.getElementById("ver-status"), btn = document.getElementById("ver-check");
+  const e = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  async function load(force) {
+    box.textContent = "Checking GitHub…";
+    try {
+      const r = await (await fetch("/api/version" + (force ? "?force=1" : ""), { cache: "no-store" })).json(), u = r.update;
+      const cmd = `${r.deploy_dir ? "cd " + r.deploy_dir + " && " : ""}git -C src pull && docker compose build && docker compose up -d`;
+      if (u.state === "current") box.innerHTML = `<span class="ok">✓ Up to date</span> with <code>${e(r.running.branch)}</code> on GitHub.`;
+      else if (u.state === "behind") box.innerHTML = `<b style="color:var(--warn)">${u.behind} newer commit${u.behind === 1 ? "" : "s"} on GitHub</b>, not running yet:
+        <ul class="vlist">${u.commits.map(c => `<li><code>${e(c.sha)}</code> ${e(c.subject)}</li>`).join("")}</ul>
+        <p style="margin:10px 0 4px">To update, run this on the server${r.deploy_dir ? "" : " (in the folder with compose.yaml)"}:</p><pre class="logbox" style="max-height:none;white-space:pre-wrap">${e(cmd)}</pre>`;
+      else if (u.state === "diverged") box.innerHTML = `This build has commits that aren't on <code>${e(r.running.branch)}</code> on GitHub.`;
+      else box.textContent = u.error || "Couldn't check GitHub.";
+      if (u.checked) box.insertAdjacentHTML("beforeend", `<div class="mut" style="margin-top:6px">Checked ${new Date(u.checked * 1000).toLocaleTimeString()}.</div>`);
+    } catch (err) { box.textContent = "Couldn't check: " + err.message; }
+  }
+  btn.onclick = () => load(true);
+  load(false);
+})();
+</script>
+
 <section class="card">
   <div class="card-head"><h2>VPN</h2><button id="vpn-switch">Switch server</button></div>
   <div id="vpn-status" class="mut">Checking…</div>

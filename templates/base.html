@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
 <link rel="manifest" href="{{ url_for('static', filename='icons/site.webmanifest') }}">
 <meta name="apple-mobile-web-app-title" content="Mixmaster"><meta name="theme-color" content="#151515">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=30">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=31">
 <script>
 // Every POST from page scripts carries the session's CSRF token.
 (() => { const tok = document.querySelector('meta[name=csrf]').content, f = window.fetch;
@@ -30,4 +30,6 @@
 <div id="mm-host" hidden></div>
 <script src="{{ url_for('static', filename='player.js') }}?v=2"></script>
 <main>{% block body %}{% endblock %}</main>
+{% if is_admin %}<footer class="ver mut"><a href="/settings#version">Mixmaster {{ build.short or 'unknown version' }}{% if build.date_label %} · {{ build.date_label }}{% endif %}</a>
+{%- if build_update and build_update.state == 'behind' %} · <a class="upd" href="/settings#version">{{ build_update.behind }} newer commit{{ '' if build_update.behind == 1 else 's' }} on GitHub</a>{% endif %}</footer>{% endif %}
 </body></html>

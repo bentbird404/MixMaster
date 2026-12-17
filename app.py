@@ -5,7 +5,7 @@ from flask import Flask, Response, abort, g, jsonify, redirect, render_template,
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
-import applog, auth, auto, bbcparse, catalog, feeds, jobs, mailer, requests_store, settings, stream, telegram
+import applog, auth, auto, bbcparse, catalog, feeds, jobs, mailer, requests_store, settings, stream, telegram, version
 
 applog.install()
 LOG = logging.getLogger("mixmaster")
@@ -44,6 +44,7 @@ jobs.ON_PROCESS_DONE.append(lambda job: telegram.post_new(job, *_tg_parts(job)))
 jobs.ON_PROCESS_DONE.append(lambda job: feeds._load() and feeds.ensure([job]))   # chapters for podcast feeds
 telegram.seed(_done_pids())   # set up from .env: only mixes finished from now on are posted
 auto.start()
+version.start()
 
 MIX_FIELDS = ("album", "artist", "year", "genre", "comments")
 
@@ -527,6 +528,18 @@ def apple_touch_icon():
 @app.get("/healthz")
 def healthz():
     return {"ok": True}
+
+
+@app.get("/api/version")
+def api_version():
+    """This build's commit, and whether its branch on GitHub has newer commits."""
+    return jsonify(running=version.info(), update=version.check(force=request.args.get("force") == "1"),
+                   deploy_dir=os.environ.get("DEPLOY_DIR", ""))
+
+
+@app.context_processor
+def _version_ctx():
+    return dict(build=version.info(), build_update=version.cached())
 
 
 # ---------- shows and podcast feeds ----------

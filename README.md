@@ -92,6 +92,9 @@ A restart stops any download or split that's running, so run `up -d` when the qu
 empty (the build can run any time). Compare `src/compose.yaml` and `src/.env.example` with
 your copies when they change.
 
+The running commit shows at the foot of every admin page, and Settings → Version says
+whether GitHub has newer commits on the branch `src/` is following (checked hourly).
+
 ## Logins
 - **Admin** (`MIXMASTER_ADMIN_USER` / `MIXMASTER_ADMIN_PASSWORD` in `.env`) can do
   everything, and logs in with a password plus a 6-digit authenticator code. Each code works
