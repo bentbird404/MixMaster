@@ -486,6 +486,17 @@ def api_request_decide(rid):
     return jsonify(_admin_requests())
 
 
+@app.get("/favicon.ico")
+def favicon():   # browsers and feed readers ask for this at the root
+    return send_file(os.path.join(app.static_folder, "icons", "favicon.ico"), mimetype="image/x-icon", max_age=86400)
+
+
+@app.get("/apple-touch-icon.png")
+@app.get("/apple-touch-icon-precomposed.png")
+def apple_touch_icon():
+    return send_file(os.path.join(app.static_folder, "icons", "apple-touch-icon.png"), mimetype="image/png", max_age=86400)
+
+
 @app.get("/healthz")
 def healthz():
     return {"ok": True}
@@ -571,7 +582,7 @@ def podcast_all(token):
     base = _feed_base()
     return _rss(feeds.rss("Mixmaster: all mixes", "Every mix in Mixmaster, with a chapter for each track.",
                           lst, base, token, request.url, all_shows=True,
-                          image_url=f"{base}/podcast/{token}/ep/{lst[0]['id']}.jpg" if lst and jobs.art_path(lst[0]) else ""))
+                          image_url=f"{base}/static/icons/podcast.png"))
 
 
 @app.route("/podcast/<token>/show/<name>", methods=["GET", "HEAD"])
@@ -591,7 +602,7 @@ def podcast_show(token, name):
     feeds.ensure(lst[:30])
     base = _feed_base()
     return _rss(feeds.rss(title, f"{title}, from Mixmaster, with a chapter for each track.", lst, base, token,
-                          request.url, image_url=f"{base}/podcast/{token}/show/{show_slug}.jpg" if lst else ""))
+                          request.url, image_url=f"{base}/podcast/{token}/show/{show_slug}.jpg" if lst else f"{base}/static/icons/podcast.png"))
 
 
 @app.route("/podcast/<token>/ep/<name>", methods=["GET", "HEAD"])

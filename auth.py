@@ -30,7 +30,7 @@ TOTP_FILE = os.path.join(STATE, "admin_totp.json")
 SECRET_FILE = os.path.join(STATE, "secret_key")
 
 # endpoints anyone may reach, and the ones a viewer may reach
-PUBLIC = {"login", "login_otp", "signup", "confirm", "static", "healthz",
+PUBLIC = {"login", "login_otp", "signup", "confirm", "static", "healthz", "favicon", "apple_touch_icon",
           "podcast_all", "podcast_show", "podcast_ep"}   # podcast feeds check their own secret link
 VIEWER = {"index", "logout", "account", "listen_page", "audio", "art", "zipped", "api_job",
           "api_latest", "api_show", "api_picker", "api_favourite", "api_like", "api_track_like", "liked_tracks_csv", "api_requests", "api_request_add",
