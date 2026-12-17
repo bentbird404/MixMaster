@@ -73,7 +73,7 @@ def set_every(hours):
     _wake.set()
 
 
-def add_show(title, brand=""):
+def add_show(title, brand="", by=""):
     title, brand = str(title).strip()[:200], str(brand).strip()
     if not title:
         raise ValueError("Pick a show")
@@ -83,8 +83,10 @@ def add_show(title, brand=""):
         d = load()
         if any(s["title"].lower() == title.lower() for s in d["shows"]):
             raise ValueError("That show is already on the list")
-        d["shows"].append(dict(title=title, brand=brand, added=now().strftime("%Y-%m-%d")))
+        d["shows"].append(dict(title=title, brand=brand, added=now().strftime("%Y-%m-%d"), **({"by": by} if by else {})))
         _save(d)
+    if by:
+        LOG.info("auto-download: %s added %s (podcast subscribe)", by, title)
 
 
 def remove_show(title):

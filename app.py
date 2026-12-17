@@ -553,6 +553,23 @@ def show_page(show_slug):
                            feed=_feed_urls(show_slug), allow_fetch=ALLOW_FETCH)
 
 
+@app.post("/api/subscribe")
+def api_subscribe():
+    """Subscribing to a show's feed: make it a favourite and download its new episodes automatically."""
+    sh = _shows().get(feeds.slug(str(request.get_json(force=True).get("show") or "")))
+    if not sh:
+        return jsonify(error="No such show"), 404
+    auth.set_favourite(sh["name"], True)
+    brand = sh["brand"] or next((e.get("brand") for e in (catalog.load_cache() or {}).get("episodes", [])
+                                 if e.get("show") == sh["name"] and e.get("brand")), "")
+    try:
+        auto.add_show(sh["name"], brand, by=_me())
+        msg = "Added to your favourites. New episodes will be downloaded automatically when BBC puts them out."
+    except ValueError:   # already auto-downloaded
+        msg = "Added to your favourites. New episodes of this show are already downloaded automatically."
+    return jsonify(ok=True, message=msg)
+
+
 @app.post("/account/feeds/reset")
 def feeds_reset():
     feeds.token_for(_me(), reset=True)
