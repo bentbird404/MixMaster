@@ -13,11 +13,11 @@
     </div>{% endfor %}</div>
   {% else %}<p class="mut">No shows yet.</p>{% endif %}
 </section>
-<section class="card" id="podcast">
+{% if feed %}<section class="card" id="podcast">
   <h2>Every mix as a podcast</h2>
   <p class="mut">One feed with every mix, for Apple Podcasts or Overcast (and CarPlay). Each show also has its own feed on its page. Tracks are chapters, so you can skip between them.</p>
   {{ subscribe(feed.all, feed.overcast.all) }}
-</section>
+</section>{% endif %}
 <script src="{{ url_for('static', filename='subscribe.js') }}?v=2"></script>
 <script src="{{ url_for('static', filename='favs.js') }}?v=1"></script>
 {% endblock %}
