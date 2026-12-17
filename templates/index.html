@@ -1,27 +1,13 @@
 {% extends "base.html" %}
 {% block body %}
-{% macro lib_row(r) %}{% set j = r.j %}
-  <div class="lt-row lib-row" data-id="{{ j.id }}" data-show="{{ r.bbc_show }}" data-q="{{ (r.show ~ ' ' ~ r.artist ~ ' ' ~ r.date)|lower }}" data-rel="{{ r.date }}" data-dl="{{ j.process.finished or j.audio.finished or j.created }}"{% if r.requested %} data-req="1"{% endif %}>
-    <img class="thumb" loading="lazy" src="/job/{{ j.id }}/art.jpg" onerror="this.style.visibility='hidden'" alt="">
-    <a class="lt-main" href="{{ ('/job/' ~ j.id ~ '/listen') if j.audio.state == 'ready' else ('/job/' ~ j.id) }}"><b>{{ r.show }}</b><div>{{ r.artist }}</div><div class="mut">{{ r.date }}{% if r.requested %}<span class="req-inline"> · Requested</span>{% endif %}{% if r.date %} · {% endif %}{{ j|edition }}</div></a>
-    <span class="lt-side icons">
-      <button class="ibtn like{{ ' on' if r.liked }}" data-like="{{ r.pid }}" title="{{ 'You like this. Tap to undo' if r.liked else 'Like this mix' }}">👀<span>{{ r.likes or '' }}</span></button>
-      {% if r.requested %}<span class="pill req req-side">Requested</span>{% endif %}
-      {% if is_admin and j.process.state != 'done' %}<span class="pill">{% if j.process.state in ('waiting','running') %}processing{% elif j.audio.state == 'downloading' %}downloading{% elif j.audio.state == 'ready' %}audio ready{% else %}not downloaded{% endif %}</span>{% endif %}
-      {% if j.audio.state == 'ready' %}<a class="ibtn" href="/job/{{ j.id }}/listen" title="Listen">{% include "icon_play.svg" %}</a>{% else %}<span class="ibtn off" title="Download the audio to listen">{% include "icon_play.svg" %}</span>{% endif %}
-      {% if is_admin %}<a class="ibtn" href="/job/{{ j.id }}" title="Advanced mode: edit tags, art and tracks">{% include "icon_edit.svg" %}</a>{% endif %}
-      {% if j.process.state == 'done' %}<a class="ibtn" href="/job/{{ j.id }}/zip" title="Download zip">{% include "icon_download.svg" %}</a>{% else %}<span class="ibtn off" title="Nothing saved yet">{% include "icon_download.svg" %}</span>{% endif %}
-      {% if is_admin %}<button class="ibtn danger" data-del="{{ j.id }}" data-name="{{ j.mix.artist }} · {{ j.mix.album }}" data-out="{{ (j.process.outdir or '')|hostpath }}" title="Delete">{% include "icon_trash.svg" %}</button>{% endif %}
-    </span>
-  </div>
-{% endmacro %}
+{% from "_rows.html" import lib_row with context %}
 {% if is_admin and pending_users %}<a class="card notice" href="/users">
   <b>{{ pending_users }} user{{ '' if pending_users == 1 else 's' }} waiting for approval</b>
   <span class="mut">{% if unconfirmed_users %}{{ unconfirmed_users }} {{ "hasn't" if unconfirmed_users == 1 else "haven't" }} confirmed their email yet. {% endif %}Review on the Users page →</span></a>{% endif %}
 {% set fav_rows = rows|selectattr('fav')|list %}
 <section class="card" id="favs">
   <h2>Favourite Shows</h2>
-  <div class="mut">Your shows - go to <a href="/account#favs">your listener page</a> to change these</div>
+  <div class="mut">Your shows - go to <a href="/account#favs">your listener page</a> to change these, or <a href="/shows">browse all shows</a></div>
   {% if favs %}<div class="row fav-chips" style="margin:8px 0 10px">{% for f in favs %}<button type="button" class="chip fav-pick" data-show="{{ f }}" aria-pressed="false" title="Show only this show (tap more to add them)">★ {{ f }}</button>{% endfor %}</div>{% endif %}
   {% if not favs %}<p class="fav-empty">Its lonely in the club, <a href="/account#favs">go add some favourites</a> 🪩</p>{% else %}
   <div class="lt-list auto fav-list">

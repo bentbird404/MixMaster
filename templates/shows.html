@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_rows.html" import subscribe with context %}
+{% block title %}Shows · Mixmaster{% endblock %}
+{% block body %}
+<h1>Shows</h1>
+<section class="card">
+  {% if shows %}<div class="lt-list auto rows" style="max-height:none">{% for s in shows %}
+    <div class="lt-row">
+      {% if s.art %}<img class="thumb" loading="lazy" src="/job/{{ s.art }}/art.jpg" alt="" onerror="this.style.visibility='hidden'">{% else %}<span class="thumb"></span>{% endif %}
+      <a class="lt-main" href="/shows/{{ s.slug }}"><b>{{ s.name }}</b>
+        <div class="mut">{{ s.ready }} mix{{ '' if s.ready == 1 else 'es' }} ready{% if s.latest %} · latest {{ s.latest }}{% endif %}</div></a>
+      <span class="lt-side icons"><button class="ibtn fav{{ ' on' if s.name in favs }}" data-fav="{{ s.name }}" title="{{ 'A favourite. Tap to remove' if s.name in favs else 'Add to favourite shows' }}">{{ '★' if s.name in favs else '☆' }}</button></span>
+    </div>{% endfor %}</div>
+  {% else %}<p class="mut">No shows yet.</p>{% endif %}
+</section>
+<section class="card" id="podcast">
+  <h2>Every mix as a podcast</h2>
+  <p class="mut">One feed with every mix, for Apple Podcasts or Overcast (and CarPlay). Each show also has its own feed on its page. Tracks are chapters, so you can skip between them.</p>
+  {{ subscribe(feed.all, feed.overcast.all) }}
+</section>
+<script src="{{ url_for('static', filename='subscribe.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='favs.js') }}?v=1"></script>
+{% endblock %}

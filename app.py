@@ -5,7 +5,7 @@ from flask import Flask, abort, g, jsonify, redirect, render_template, request, 
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
-import applog, auth, auto, bbcparse, catalog, jobs, mailer, requests_store, settings, telegram
+import applog, auth, auto, bbcparse, catalog, feeds, jobs, mailer, requests_store, settings, telegram
 
 applog.install()
 
@@ -40,6 +40,7 @@ def _done_pids():
 
 
 jobs.ON_PROCESS_DONE.append(lambda job: telegram.post_new(job, *_tg_parts(job)))
+jobs.ON_PROCESS_DONE.append(lambda job: feeds._load() and feeds.ensure([job]))   # chapters for podcast feeds
 telegram.seed(_done_pids())   # set up from .env: only mixes finished from now on are posted
 auto.start()
 
@@ -161,7 +162,8 @@ def listen_page(jid):
     pid = job["source"].get("episode_pid") or ""
     who = auth.likes().get(pid, [])
     mine = [t["key"] for t in auth.liked_tracks() if t["job"] == job["id"]]
-    return render_template("listen.html", job=job, pid=pid, likes=len(who), liked=(g.get("user") or "admin") in who,
+    show = feeds.show_of(job)
+    return render_template("listen.html", job=job, pid=pid, show=show, show_slug=feeds.slug(show), likes=len(who), liked=(g.get("user") or "admin") in who,
                            liked_tracks=mine, pid_key=pid or job["id"])
 
 
@@ -282,7 +284,7 @@ def account():
     return render_template("account.html", msg=msg, error=err,
                            email=auth.user_email(g.user) if g.get("user") else "",
                            favs=auth.favourites(), all_shows=_all_show_names(jobs.library()),
-                           liked_rows=_lib_rows(lib), tracks=auth.liked_tracks()), (400 if err else 200)
+                           liked_rows=_lib_rows(lib), tracks=auth.liked_tracks(), feed=_feed_urls()), (400 if err else 200)
 
 
 @app.get("/account/liked-tracks.csv")
@@ -312,7 +314,7 @@ def users_page():
             elif act == "disable":
                 auth.disable(name); msg = f"Turned off {name}"
             elif act == "delete":
-                auth.delete_user(name); msg = f"Removed {name}"
+                auth.delete_user(name); feeds.drop(name); msg = f"Removed {name}"
             elif act == "password":
                 auth.set_password(name, f.get("password", "")); msg = f"Changed {name}'s password"
             elif act == "approval":
@@ -487,6 +489,129 @@ def api_request_decide(rid):
 @app.get("/healthz")
 def healthz():
     return {"ok": True}
+
+
+# ---------- shows and podcast feeds ----------
+
+def _me():
+    return g.get("user") or "admin"
+
+
+def _shows():
+    """{slug: show} for every show with a mix you can listen to, plus the shows in the picker."""
+    lib = jobs.library()
+    if not auth.is_admin():
+        lib = [j for j in lib if j["process"]["state"] == "done"]
+    picker = {s.get("title"): s["brand"] for s in catalog.shows() if s.get("title")}
+    out = {}
+    for name in {feeds.show_of(j) for j in lib} | set(picker):
+        if not name:
+            continue
+        mixes = [j for j in lib if feeds.show_of(j) == name]
+        ready = feeds.ready(mixes)
+        out[feeds.slug(name)] = dict(name=name, slug=feeds.slug(name), brand=picker.get(name, ""), mixes=mixes,
+                                     ready=len(ready), art=next((j["id"] for j in ready if jobs.art_path(j)), None),
+                                     latest=ready[0]["mix"].get("date") if ready else "")
+    return out
+
+
+def _feed_base():
+    return mailer.PUBLIC_URL or request.url_root.rstrip("/")
+
+
+def _feed_urls(show_slug=None):
+    tok = feeds.token_for(_me())
+    base = f"{_feed_base()}/podcast/{tok}"
+    from urllib.parse import quote
+    urls = dict(all=f"{base}/all.xml", show=f"{base}/show/{show_slug}.xml" if show_slug else "")
+    return dict(urls, overcast={k: "overcast://x-callback-url/add?url=" + quote(v, safe="") for k, v in urls.items() if v})
+
+
+@app.get("/shows")
+def shows_page():
+    favs = set(auth.favourites())
+    shows = sorted(_shows().values(), key=lambda s: (s["name"] not in favs, s["name"].lower()))
+    return render_template("shows.html", shows=shows, favs=favs, feed=_feed_urls())
+
+
+@app.get("/shows/<show_slug>")
+def show_page(show_slug):
+    sh = _shows().get(show_slug) or abort(404)
+    rows = sorted(_lib_rows(sh["mixes"]), key=lambda r: (r["date"], r["j"]["created"]), reverse=True)
+    return render_template("show.html", sh=sh, rows=rows, fav=sh["name"] in auth.favourites(),
+                           feed=_feed_urls(show_slug), allow_fetch=ALLOW_FETCH)
+
+
+@app.post("/account/feeds/reset")
+def feeds_reset():
+    feeds.token_for(_me(), reset=True)
+    return redirect(url_for("account") + "#podcasts")
+
+
+def _feed_user(token):
+    """The user behind a feed link, if they can still log in."""
+    u = feeds.user_for(token)
+    if not u:
+        return None
+    if u == auth.ADMIN_USER or not auth.ENABLED:
+        return u
+    return u if (auth.load_users().get(u) or {}).get("status") == "active" else None
+
+
+def _rss(body):
+    return app.response_class(body, mimetype="application/rss+xml",
+                              headers={"Cache-Control": "private, max-age=300", "X-Robots-Tag": "noindex"})
+
+
+@app.route("/podcast/<token>/all.xml", methods=["GET", "HEAD"])
+def podcast_all(token):
+    _feed_user(token) or abort(404)
+    lst = feeds.ready()
+    feeds.ensure(lst[:30])
+    base = _feed_base()
+    return _rss(feeds.rss("Mixmaster: all mixes", "Every mix in Mixmaster, with a chapter for each track.",
+                          lst, base, token, request.url, all_shows=True,
+                          image_url=f"{base}/podcast/{token}/ep/{lst[0]['id']}.jpg" if lst and jobs.art_path(lst[0]) else ""))
+
+
+@app.route("/podcast/<token>/show/<name>", methods=["GET", "HEAD"])
+def podcast_show(token, name):
+    _feed_user(token) or abort(404)
+    show_slug, ext = os.path.splitext(name)
+    lst = [j for j in feeds.ready() if feeds.slug(feeds.show_of(j)) == show_slug]
+    if ext == ".jpg":   # the show's cover: its latest mix's art
+        art = next((jobs.art_path(j) for j in lst if jobs.art_path(j)), None) or abort(404)
+        return send_file(art, mimetype="image/jpeg", max_age=3600)
+    if ext != ".xml":
+        abort(404)
+    known = {feeds.slug(s.get("title")) for s in catalog.shows() if s.get("title")}
+    if not lst and show_slug not in known:
+        abort(404)
+    title = feeds.show_of(lst[0]) if lst else next(s["title"] for s in catalog.shows() if feeds.slug(s.get("title")) == show_slug)
+    feeds.ensure(lst[:30])
+    base = _feed_base()
+    return _rss(feeds.rss(title, f"{title}, from Mixmaster, with a chapter for each track.", lst, base, token,
+                          request.url, image_url=f"{base}/podcast/{token}/show/{show_slug}.jpg" if lst else ""))
+
+
+@app.route("/podcast/<token>/ep/<name>", methods=["GET", "HEAD"])
+def podcast_ep(token, name):
+    _feed_user(token) or abort(404)
+    jid, _, kind = name.partition(".")
+    job = jobs.get(jid)
+    if not job or job["process"]["state"] != "done" or job["audio"]["state"] != "ready":
+        abort(404)
+    if kind == "jpg":
+        p = jobs.art_path(job) or abort(404)
+        return send_file(p, mimetype="image/jpeg", max_age=3600)
+    if kind == "chapters.json":
+        return jsonify(feeds.chapters_json(job))
+    p, mime = feeds.enclosure(job)
+    if kind not in ("m4a", "mp3") or not p:
+        abort(404)
+    resp = send_file(p, mimetype=mime, conditional=True, etag=True)   # whole file, with Range for seeking
+    resp.headers["Cache-Control"] = "private, no-transform"
+    return resp
 
 
 # ---------- files ----------
