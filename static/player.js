@@ -11,23 +11,40 @@
   const addL = EventTarget.prototype.addEventListener;
   const on = (t, ty, f, o) => addL.call(t, ty, f, o);   // the player's own listeners, never cleared
   const later = setTimeout.bind(window);
-  let cur = null;     // the loaded mix: { id, name, tracks, duration }
+  let cur = null;     // the loaded mix: { id, name, tracks, duration }, plus { live, pid, art } for a BBC stream
+  let off = 0;        // a BBC stream restarts at each seek, so its clock starts at 0 there: this is where it started
   let hideId = null;  // the listen page of this mix is showing, so the bar is hidden
   let loadSeq = 0, wantPlay = false, recovering = false, retries = 0, lastGood = 0, waitTimer = null, savedAt = 0, msTrack = null;
 
-  const dur = () => (isFinite(audio.duration) && audio.duration) || cur?.duration || 0;
+  // Ids starting "bbc:" are episodes that aren't downloaded: the server streams them live from BBC (see stream.py).
+  const LIVE = "bbc:";
+  const now = () => audio.currentTime + (cur?.live ? off : 0);
+  const dur = () => (!cur?.live && isFinite(audio.duration) && audio.duration) || cur?.duration || 0;
+  const artOf = m => m.live ? m.art || "" : `/job/${encodeURIComponent(m.id)}/art.jpg`;
   const indexAt = t => { let c = -1; (cur?.tracks || []).forEach((x, i) => { if (x.start <= t) c = i; }); return c; };
   const fire = n => window.dispatchEvent(new Event(n));
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const savePos = () => { if (cur && audio.currentTime) localStorage.setItem(posKey(cur.id), String(Math.floor(audio.currentTime))); };
+  const savePos = () => { if (cur && now()) localStorage.setItem(posKey(cur.id), String(Math.floor(now()))); };
 
   async function info(id) {
+    if (id.startsWith(LIVE)) {
+      const r = await fetch(`/api/stream/${encodeURIComponent(id.slice(LIVE.length))}`, { headers: { Accept: "application/json" } });
+      const j = r.ok ? await r.json().catch(() => null) : null;
+      if (!j || !j.tracks) throw new Error("not available");
+      return { id, live: true, pid: j.pid, art: j.art, name: j.name || j.show || "Mix", tracks: j.tracks, duration: j.duration || 0 };
+    }
     const r = await fetch(`/api/job/${encodeURIComponent(id)}`, { headers: { Accept: "application/json" } });
     const j = r.ok ? await r.json().catch(() => null) : null;
     if (!j || !j.tracks) throw new Error("not available");
     return { id, name: j.mix?.artist || "Mix", tracks: j.tracks, duration: j.duration || 0 };
   }
   function setSrc(at) {   // #t= starts there without playing the first second of the mix (iOS loads nothing before play)
+    if (cur.live) {   // nothing is fetched from BBC until play is pressed
+      off = Math.max(0, Math.floor(at || 0)); audio.preload = "none";
+      audio.src = `/stream/${encodeURIComponent(cur.pid)}/audio?t=${off}` + (recovering ? `&r=${Date.now()}` : "");
+      return;
+    }
+    audio.preload = "metadata";
     audio.src = `/job/${encodeURIComponent(cur.id)}/audio` + (recovering ? `?r=${Date.now()}` : "") + (at > 0 ? `#t=${Math.floor(at)}` : "");
   }
   // Make `id` the loaded mix (nothing happens if it already is, except a seek to `at`).
@@ -37,6 +54,7 @@
     const n = ++loadSeq;
     if (cur?.id === id) { if (at != null) seek(at); return; }
     meta = meta ? { id, ...meta } : await info(id);
+    if (meta.live && !meta.pid) meta.pid = id.slice(LIVE.length);
     if (n !== loadSeq) return;   // a later load won
     savePos(); audio.pause();
     if (at == null) { const s = +localStorage.getItem(posKey(id)); at = s > 5 && (!meta.duration || s < meta.duration - 30) ? s : 0; }
@@ -47,13 +65,14 @@
   }
   function seek(t) {
     t = Math.max(0, Math.min(dur() || t, t)); lastGood = t;
+    if (cur?.live) { const go = !audio.paused || wantPlay; setSrc(t); if (go) play(); render(true); return; }
     if (audio.readyState) audio.currentTime = t; else if (cur) setSrc(t);
   }
   const play = () => audio.play().catch(() => {});
   const toggle = () => audio.paused ? play() : audio.pause();
-  function prev() { const i = indexAt(audio.currentTime); if (!cur || i < 0) return seek(0);
-    seek(cur.tracks[i > 0 && audio.currentTime - cur.tracks[i].start < 3 ? i - 1 : i].start); }
-  function next() { const i = indexAt(audio.currentTime); if (cur?.tracks[i + 1]) seek(cur.tracks[i + 1].start); }
+  function prev() { const i = indexAt(now()); if (!cur || i < 0) return seek(0);
+    seek(cur.tracks[i > 0 && now() - cur.tracks[i].start < 3 ? i - 1 : i].start); }
+  function next() { const i = indexAt(now()); if (cur?.tracks[i + 1]) seek(cur.tracks[i + 1].start); }
   function stop() {
     savePos(); audio.pause(); audio.removeAttribute("src"); audio.load();
     cur = null; localStorage.removeItem(NOW_KEY); if (ms) ms.metadata = null; render(true); fire("mm-load");
@@ -78,16 +97,16 @@
     if (!cur) return;
     const pb = mini.querySelector(".mini-play"), want = audio.paused ? "play" : "pause";
     if (pb.dataset.icon !== want) { pb.dataset.icon = want; pb.innerHTML = ICON[want]; pb.title = audio.paused ? "Play" : "Pause"; }
-    mini.querySelector(".mini-bar>div").style.width = (dur() ? Math.min(100, audio.currentTime / dur() * 100) : 0) + "%";
-    const i = indexAt(audio.currentTime);
+    mini.querySelector(".mini-bar>div").style.width = (dur() ? Math.min(100, now() / dur() * 100) : 0) + "%";
+    const i = indexAt(now());
     if (!force && shownId === cur.id && shownTrack === i) return;
     shownId = cur.id; shownTrack = i; const tr = cur.tracks[i];
     const img = mini.querySelector("img");
     img.onload = () => img.style.visibility = ""; img.onerror = () => img.style.visibility = "hidden";
-    img.src = `/job/${encodeURIComponent(cur.id)}/art.jpg`;
-    mini.querySelector(".mini-txt").href = `/job/${encodeURIComponent(cur.id)}/listen`;
+    img.src = artOf(cur);
+    mini.querySelector(".mini-txt").href = cur.live ? "/#episodes" : `/job/${encodeURIComponent(cur.id)}/listen`;
     mini.querySelector(".mini-txt b").textContent = tr ? `${tr.artist || "Unknown artist"} – ${tr.title || "Untitled"}` : cur.name;
-    mini.querySelector(".mini-txt span").textContent = tr ? `${cur.name} · track ${i + 1} of ${cur.tracks.length}` : "Mix";
+    mini.querySelector(".mini-txt span").textContent = (tr ? `${cur.name} · track ${i + 1} of ${cur.tracks.length}` : "Mix") + (cur.live ? " · streaming from BBC" : "");
     sessionTrack(i);
   }
   function measure() {   // pages keep sticky things just under the header (and this bar)
@@ -100,18 +119,18 @@
     if (!ms || !cur || typeof MediaMetadata === "undefined" || (msTrack && msTrack[0] === cur.id && msTrack[1] === i)) return;
     msTrack = [cur.id, i]; const tr = cur.tracks[i];
     ms.metadata = new MediaMetadata({ title: tr ? tr.title || "Untitled" : cur.name, artist: tr ? tr.artist || "" : "",
-      album: cur.name, artwork: [{ src: new URL(`/job/${cur.id}/art.jpg`, location.href).href, sizes: "1200x1200", type: "image/jpeg" }] });
+      album: cur.name, artwork: [{ src: new URL(artOf(cur), location.href).href, sizes: "1200x1200", type: "image/jpeg" }] });
   }
   function sessionPos() {
     if (!ms?.setPositionState || !dur()) return;
-    try { ms.setPositionState({ duration: dur(), playbackRate: audio.playbackRate || 1, position: Math.min(audio.currentTime, dur()) }); } catch {}
+    try { ms.setPositionState({ duration: dur(), playbackRate: audio.playbackRate || 1, position: Math.min(now(), dur()) }); } catch {}
   }
   if (ms) {
     const act = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
     act("play", play); act("pause", () => audio.pause());
     act("previoustrack", prev); act("nexttrack", next);
-    act("seekbackward", d => seek(audio.currentTime - (d?.seekOffset || 10)));
-    act("seekforward", d => seek(audio.currentTime + (d?.seekOffset || 10)));
+    act("seekbackward", d => seek(now() - (d?.seekOffset || 10)));
+    act("seekforward", d => seek(now() + (d?.seekOffset || 10)));
     act("seekto", d => { if (d?.seekTime != null) seek(d.seekTime); });
     ["play", "pause", "seeked", "ratechange", "durationchange"].forEach(e => on(audio, e, sessionPos));
     on(audio, "play", () => ms.playbackState = "playing");
@@ -129,7 +148,10 @@
     }, Math.min(10000, 1000 * 2 ** (retries - 1)));
   }
   on(audio, "play", () => { wantPlay = true; render(); document.querySelectorAll("audio").forEach(a => a !== audio && a.pause()); });
-  on(audio, "pause", () => { if (!recovering) wantPlay = false; savePos(); render(); });
+  let idle = null;   // a paused BBC stream lets go of its connection after a while (the server only streams a few at once)
+  on(audio, "pause", () => { if (!recovering) wantPlay = false; savePos(); render();
+    clearTimeout(idle); if (cur?.live && !recovering) idle = later(() => { if (audio.paused && cur?.live) setSrc(now()); }, 30000); });
+  on(audio, "play", () => clearTimeout(idle));
   on(audio, "ended", () => { wantPlay = false; if (cur) localStorage.removeItem(posKey(cur.id)); render(); });
   on(audio, "error", recover);
   on(audio, "waiting", () => { clearTimeout(waitTimer); waitTimer = later(() => { if (audio.readyState < 3) recover(); }, 15000); });
@@ -137,8 +159,8 @@
   on(audio, "timeupdate", () => {
     render();
     if (recovering || !audio.currentTime) return;
-    if (audio.currentTime > lastGood + 20) retries = 0;   // playing again for a while: the next drop gets a full set of retries
-    lastGood = audio.currentTime;
+    if (now() > lastGood + 20) retries = 0;   // playing again for a while: the next drop gets a full set of retries
+    lastGood = now();
     if (Date.now() - savedAt > 5000) { savedAt = Date.now(); savePos(); }
   });
   on(window, "pagehide", savePos);
@@ -214,7 +236,7 @@
   });
   history.replaceState({ ...(history.state || {}), mm: 1 }, "");
 
-  window.MM = { audio, ICON, load, play, toggle, seek, prev, next, stop, indexAt, dur,
+  window.MM = { audio, ICON, load, play, toggle, seek, prev, next, stop, indexAt, dur, now, LIVE,
     get job() { return cur?.id || null; }, get mix() { return cur; },
     setTracks(id, tracks) { if (cur?.id === id) { cur.tracks = tracks; render(true); } },
     hideFor(id) { hideId = id; render(true); } };

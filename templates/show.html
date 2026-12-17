@@ -31,11 +31,18 @@
 {% if sh.brand and allow_fetch %}
 <section class="card" id="bbc">
   <div class="card-head"><div><h2>More on BBC Sounds</h2><div class="mut" id="sh-meta">Loading the show's episodes…</div></div></div>
-  <div class="lt-list auto rows" id="sh-list"></div>
+  {% if is_admin %}<div class="selall">
+    <label><input type="checkbox" id="sh-all"> <span id="sh-all-t">Select all</span></label><span class="spacer"></span>
+    <span class="mut" id="sh-seln"></span>
+    <label class="mut" title="Split it into tracks once it's downloaded"><input type="checkbox" id="sh-process" checked> Auto process</label>
+    <button type="button" id="sh-hide" disabled>Hide</button><button type="button" class="primary" id="sh-queue" disabled>Queue</button>
+  </div>{% endif %}
+  <div class="ep-list" id="sh-list"></div>
   <div id="sh-msg"></div>
 </section>
-<script>const SHOW_BRAND = {{ sh.brand|tojson }};</script>
-<script src="{{ url_for('static', filename='show.js') }}?v=1"></script>
+<script>const SHOW = { brand: {{ sh.brand|tojson }}, name: {{ sh.name|tojson }}, admin: {{ is_admin|tojson }} };</script>
+<script src="{{ url_for('static', filename='eprow.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='show.js') }}?v=2"></script>
 {% endif %}
 <script src="{{ url_for('static', filename='subscribe.js') }}?v=2"></script>
 <script src="{{ url_for('static', filename='favs.js') }}?v=1"></script>
