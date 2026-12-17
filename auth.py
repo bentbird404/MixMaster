@@ -18,7 +18,11 @@ from flask import abort, g, jsonify, redirect, render_template, request, session
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import logging
+
 import mailer, settings
+
+LOG = logging.getLogger("mixmaster")
 
 ENABLED = os.environ.get("MIXMASTER_AUTH", "on").lower() not in ("off", "0", "false", "no")
 ADMIN_USER = os.environ.get("MIXMASTER_ADMIN_USER", "admin").strip() or "admin"
@@ -340,7 +344,17 @@ def cleared(*keys):
             _fails.pop(k, None)
 
 
+def _who(name):
+    """A typed username, safe to log (anything odd, like a password in the wrong box, isn't)."""
+    return name if USERNAME.match(name or "") else "(not a valid username)"
+
+
+def _ip_log():
+    return _ip()[3:]
+
+
 def _start_session(name, pw_hash):
+    LOG.info("login: %s signed in from %s", name, _ip_log())
     session.clear()
     session.permanent = True
     session.update(user=name, stamp=_stamp(pw_hash), csrf=secrets.token_urlsafe(24))
@@ -531,17 +545,18 @@ def login_page():
         keys = (_ip(), "user:" + name.lower())
         if locked(*keys):
             error = "Too many wrong tries. Try again in 15 minutes."
+            LOG.warning("login: %s locked out (too many wrong tries) from %s", _who(name), _ip_log())
         else:
             r = check(name, request.form.get("password") or "")
             if not r:
                 failed(*keys)
                 error = "Wrong username or password."
-            elif r[2] == "unconfirmed":
-                notice = "Confirm your email first: open the link we sent you."
-            elif r[2] == "pending":
-                notice = "Your account is waiting for the admin to approve it. You'll get an email."
-            elif r[2] == "disabled":
-                notice = "This account has been turned off."
+                LOG.warning("login: wrong username or password for %s from %s", _who(name), _ip_log())
+            elif r[2] in ("unconfirmed", "pending", "disabled"):
+                LOG.info("login: %s turned away (account %s) from %s", name, r[2], _ip_log())
+                notice = {"unconfirmed": "Confirm your email first: open the link we sent you.",
+                          "pending": "Your account is waiting for the admin to approve it. You'll get an email.",
+                          "disabled": "This account has been turned off."}[r[2]]
             elif r[0] == "admin":
                 nxt = _next()
                 session.clear()
@@ -578,6 +593,7 @@ def login_otp():
                 error = "That code has already been used. Wait for the next one in your authenticator app."
             elif step is None:
                 failed(*keys)
+                LOG.warning("login: wrong one-time code for %s from %s", ADMIN_USER, _ip_log())
                 error = "That code didn't match. Check the phone's clock is set automatically."
             else:
                 cleared(*keys, "user:" + ADMIN_USER.lower())
@@ -592,6 +608,8 @@ def login_otp():
 
 
 def logout():
+    if session.get("user"):
+        LOG.info("login: %s signed out", session["user"])
     session.clear()
     return redirect(url_for("login"))
 

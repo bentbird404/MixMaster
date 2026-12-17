@@ -9,7 +9,7 @@ Times use the container's TZ.
 import json, logging, os, re, threading, time
 from datetime import datetime, timedelta
 
-import catalog, bbcparse, jobs, mailer, settings
+import catalog, bbcparse, jobs, settings
 
 LOG = logging.getLogger("mixmaster")
 PATH = os.path.join(settings.DATA, ".mixmaster", "auto.json")
@@ -144,9 +144,6 @@ def run(log=LOG.info):
         start = time.time()   # one episode every GAP seconds, so a big catch-up doesn't hit BBC all at once
         jobs.queue_add([dict(pid=e["pid"], url=e["url"], title=f"{e['show']}: {e['title']}", after=start + i * GAP)
                         for i, e in enumerate(picked)], process=True, by="auto")
-        mailer.to_admin(f"Mixmaster: {len(picked)} new episode{'s' if len(picked) > 1 else ''} queued",
-                        "Auto-download queued:\n\n" + "\n".join(f"- {e['show']}: {e['title']}" for e in picked)
-                        + f"\n\n{mailer.link('/')}\n")
     result = (f"Queued {len(picked)}: " + ", ".join(e["show"] for e in picked)) if picked else "Nothing new"
     if errors:
         result += " · problems: " + "; ".join(errors)[:300]
