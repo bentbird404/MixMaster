@@ -12,7 +12,8 @@
   const on = (t, ty, f, o) => addL.call(t, ty, f, o);   // the player's own listeners, never cleared
   const later = setTimeout.bind(window);
   let cur = null;     // the loaded mix: { id, name, tracks, duration }, plus { live, pid, art } for a BBC stream
-  let off = 0;        // a BBC stream restarts at each seek, so its clock starts at 0 there: this is where it started
+  let off = 0;
+  let loading = false;   // asked to play, nothing heard yet (a BBC stream can take a few seconds to start)        // a BBC stream restarts at each seek, so its clock starts at 0 there: this is where it started
   let hideId = null;  // the listen page of this mix is showing, so the bar is hidden
   let loadSeq = 0, wantPlay = false, recovering = false, retries = 0, lastGood = 0, waitTimer = null, savedAt = 0, msTrack = null;
 
@@ -84,29 +85,31 @@
     pause: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
     prev: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>',
     next: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>',
+    load: '<svg class="mm-spin" viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="40 60"/></svg>',
     x: '<svg viewBox="0 0 24 24" width="16" height="16"><path stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>' };
   mini.innerHTML = `<img alt=""><a class="mini-txt"><b></b><span></span></a>
     <button class="mini-b" data-mm="prev" title="Previous track">${ICON.prev}</button><button class="mini-b mini-play" data-mm="toggle" title="Play">${ICON.play}</button>
     <button class="mini-b" data-mm="next" title="Next track">${ICON.next}</button><button class="mini-b mini-x" data-mm="stop" title="Stop and close">${ICON.x}</button>
     <div class="mini-bar"><div></div></div>`;
   on(mini, "click", e => { const b = e.target.closest("[data-mm]"); if (b) ({ prev, toggle, next, stop })[b.dataset.mm](); });
-  let shownId = null, shownTrack = -2;
+  let shownId = null, shownTrack = -2, shownLoading = false;
   function render(force) {
     const show = !!cur && hideId !== cur.id;
     if (mini.hidden === show) { mini.hidden = !show; measure(); fire("resize"); }
     if (!cur) return;
-    const pb = mini.querySelector(".mini-play"), want = audio.paused ? "play" : "pause";
-    if (pb.dataset.icon !== want) { pb.dataset.icon = want; pb.innerHTML = ICON[want]; pb.title = audio.paused ? "Play" : "Pause"; }
+    const pb = mini.querySelector(".mini-play"), want = loading ? "load" : audio.paused ? "play" : "pause";
+    if (pb.dataset.icon !== want) { pb.dataset.icon = want; pb.innerHTML = ICON[want]; pb.title = loading ? "Loading… (tap to stop)" : audio.paused ? "Play" : "Pause"; }
     mini.querySelector(".mini-bar>div").style.width = (dur() ? Math.min(100, now() / dur() * 100) : 0) + "%";
     const i = indexAt(now());
-    if (!force && shownId === cur.id && shownTrack === i) return;
-    shownId = cur.id; shownTrack = i; const tr = cur.tracks[i];
+    if (!force && shownId === cur.id && shownTrack === i && shownLoading === loading) return;
+    shownId = cur.id; shownTrack = i; shownLoading = loading; const tr = cur.tracks[i];
     const img = mini.querySelector("img");
     img.onload = () => img.style.visibility = ""; img.onerror = () => img.style.visibility = "hidden";
     img.src = artOf(cur);
     mini.querySelector(".mini-txt").href = cur.live ? "/#episodes" : `/job/${encodeURIComponent(cur.id)}/listen`;
     mini.querySelector(".mini-txt b").textContent = tr ? `${tr.artist || "Unknown artist"} – ${tr.title || "Untitled"}` : cur.name;
-    mini.querySelector(".mini-txt span").textContent = (tr ? `${cur.name} · track ${i + 1} of ${cur.tracks.length}` : "Mix") + (cur.live ? " · streaming from BBC" : "");
+    mini.querySelector(".mini-txt span").textContent = loading && cur.live ? "Connecting to BBC Sounds…" : loading ? "Loading…"
+      : (tr ? `${cur.name} · track ${i + 1} of ${cur.tracks.length}` : "Mix") + (cur.live ? " · streaming from BBC" : "");
     sessionTrack(i);
   }
   function measure() {   // pages keep sticky things just under the header (and this bar)
@@ -156,6 +159,13 @@
   on(audio, "error", recover);
   on(audio, "waiting", () => { clearTimeout(waitTimer); waitTimer = later(() => { if (audio.readyState < 3) recover(); }, 15000); });
   on(audio, "playing", () => clearTimeout(waitTimer));
+  const setLoading = v => { if (loading === v) return; loading = v; render(true); fire("mm-state"); };
+  on(audio, "play", () => setLoading(audio.readyState < 3 || !!cur?.live && !audio.currentTime));
+  on(audio, "waiting", () => { if (!audio.paused) setLoading(true); });
+  on(audio, "playing", () => setLoading(false));
+  on(audio, "timeupdate", () => { if (loading && !audio.paused && audio.readyState >= 3) setLoading(false); });
+  on(audio, "pause", () => { if (!recovering) setLoading(false); });
+  on(audio, "emptied", () => { if (audio.paused && !recovering) setLoading(false); });
   on(audio, "timeupdate", () => {
     render();
     if (recovering || !audio.currentTime) return;
@@ -237,7 +247,7 @@
   history.replaceState({ ...(history.state || {}), mm: 1 }, "");
 
   window.MM = { audio, ICON, load, play, toggle, seek, prev, next, stop, indexAt, dur, now, LIVE,
-    get job() { return cur?.id || null; }, get mix() { return cur; },
+    get job() { return cur?.id || null; }, get loading() { return loading; }, get mix() { return cur; },
     setTracks(id, tracks) { if (cur?.id === id) { cur.tracks = tracks; render(true); } },
     hideFor(id) { hideId = id; render(true); } };
 

@@ -5,7 +5,8 @@
   <span class="mut">{% if unconfirmed_users %}{{ unconfirmed_users }} {{ "hasn't" if unconfirmed_users == 1 else "haven't" }} confirmed their email yet. {% endif %}Review on the Users page →</span></a>{% endif %}
 <section class="card" id="episodes">
   <div class="card-head"><div><h2>Episodes</h2><div class="mut" id="ep-meta">{{ lib|selectattr('state', 'equalto', 'split')|list|length }} split{% if allow_fetch %} · loading what's on BBC Sounds…{% endif %}</div></div>
-    {% if is_admin and allow_fetch %}<button id="ep-refresh" title="Fetch the list again from BBC">Refresh</button>{% endif %}</div>
+    <div class="row" style="gap:8px;flex-wrap:nowrap"><select id="ep-sort" class="desk" aria-label="Sort"><option value="new">Newest</option><option value="dl">Recently split</option>{% if allow_fetch %}<option value="exp">Expiring soonest</option>{% endif %}</select>
+    {% if is_admin and allow_fetch %}<button id="ep-refresh" title="Fetch the list again from BBC">Refresh</button>{% endif %}</div></div>
   <div class="ep-tools">
     <div class="seg desk" id="ep-tabs" role="group" aria-label="Show">
       <button type="button" data-tab="all" class="on">All<span class="n"></span></button><button type="button" data-tab="split">Split<span class="n"></span></button>{% if allow_fetch %}<button type="button" data-tab="stream" title="On BBC Sounds, not downloaded: stream it or request it">Stream<span class="n"></span></button>{% endif %}<button type="button" data-tab="req">Requested<span class="n"></span></button>
@@ -17,7 +18,6 @@
     </div>
     <select id="ep-show" aria-label="Show"><option value="">All shows</option></select>
     <input type="text" id="ep-q" placeholder="Search show, title or artist…" aria-label="Search">
-    <select id="ep-sort" class="desk" aria-label="Sort"><option value="new">Newest</option><option value="dl">Recently split</option>{% if allow_fetch %}<option value="exp">Expiring soonest</option>{% endif %}</select>
   </div>
   {% if is_admin %}<div class="selall desk">
     <label><input type="checkbox" id="ep-all"> <span id="ep-all-t">Select all</span></label><span class="spacer"></span>
@@ -34,7 +34,7 @@
     <button type="button" id="ep-url-go">Request</button></div>{% endif %}
 </section>
 <script>window.EP = { lib: {{ lib|tojson }}, favs: {{ favs|tojson }}, picker: {{ picker|tojson }}, admin: {{ is_admin|tojson }}, fetch: {{ allow_fetch|tojson }} };</script>
-<script src="{{ url_for('static', filename='eprow.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='eprow.js') }}?v=2"></script>
 <script src="{{ url_for('static', filename='episodes.js') }}?v=1"></script>
 
 {% if is_admin %}

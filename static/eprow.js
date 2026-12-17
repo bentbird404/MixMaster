@@ -5,6 +5,7 @@
   const svg = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
     play: svg('<polygon points="7 4 20 12 7 20 7 4"/>'),
+    load: '<svg class="mm-spin" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="40 60"/></svg>',
     pause: svg('<rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/>'),
     plus: svg('<circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>'),
     clock: svg('<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>'),
@@ -19,6 +20,7 @@
   const st = (cls, text, title) => `<span class="st ${cls}"${title ? ` title="${esc(title)}"` : ""}>${esc(text)}</span>`;
   const live = pid => (window.MM?.LIVE || "bbc:") + pid;
   const playing = pid => window.MM && MM.job === live(pid) && !MM.audio.paused;
+  const btnIcon = pid => window.MM && MM.job === live(pid) && MM.loading ? ICON.load : playing(pid) ? ICON.pause : ICON.play;
 
   function badges(it, admin) {
     const b = [];
@@ -43,7 +45,7 @@
     return b.join(" ");
   }
 
-  const streamBtn = it => `<button type="button" class="ibtn" data-stream="${esc(it.pid)}" data-name="${esc(it.title || it.show)}" data-art="${esc(it.image)}" data-dur="${+it.duration || 0}" title="Stream from BBC Sounds (nothing is saved)">${playing(it.pid) ? ICON.pause : ICON.play}</button>`;
+  const streamBtn = it => `<button type="button" class="ibtn" data-stream="${esc(it.pid)}" data-name="${esc(it.title || it.show)}" data-art="${esc(it.image)}" data-dur="${+it.duration || 0}" title="Stream from BBC Sounds (nothing is saved)">${btnIcon(it.pid)}</button>`;
 
   function actions(it, o) {
     const id = esc(it.id);
@@ -88,11 +90,11 @@
     const pid = b.dataset.stream, id = live(pid);
     if (MM.job === id) { MM.toggle(); return; }
     MM.load(id, undefined, { live: true, pid, name: b.dataset.name, art: b.dataset.art, duration: +b.dataset.dur || 0, tracks: [] });
-    MM.play();
+    MM.play(); icons();
     fetch(`/api/stream/${encodeURIComponent(pid)}`).then(r => r.json()).then(d => { if (d.tracks) MM.setTracks(id, d.tracks); }).catch(() => {});
   });
-  const icons = () => document.querySelectorAll("[data-stream]").forEach(b => { b.innerHTML = playing(b.dataset.stream) ? ICON.pause : ICON.play; });
-  if (window.MM) { MM.audio.addEventListener("play", icons); MM.audio.addEventListener("pause", icons); window.addEventListener("mm-load", icons); }
+  const icons = () => document.querySelectorAll("[data-stream]").forEach(b => { const h = btnIcon(b.dataset.stream); if (b.innerHTML !== h) b.innerHTML = h; });
+  if (window.MM) { MM.audio.addEventListener("play", icons); MM.audio.addEventListener("pause", icons); window.addEventListener("mm-load", icons); window.addEventListener("mm-state", icons); }
 
   window.EPR = { esc, ICON, row, day };
 })();
