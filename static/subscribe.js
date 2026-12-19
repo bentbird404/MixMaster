@@ -1,4 +1,5 @@
-// Subscribe buttons: Apple Podcasts has no reliable link that opens a private https feed, so copy it and say where to paste it.
+// Subscribe buttons. Apple Podcasts: copy the link, then open the app's Follow a Show by URL box with podcast://
+// (Apple fills that box with http://, so the https link is on the clipboard in case it doesn't take).
 // On a show's page, subscribing also makes the show a favourite and has its new episodes downloaded automatically.
 const subscribed = new Set();
 function follow(box) {
@@ -22,6 +23,8 @@ document.addEventListener("click", async e => {
   try { await navigator.clipboard.writeText(url); } catch (err) { ok = false; box.querySelector(".sub-url").select(); }
   help.hidden = false;
   help.textContent = (ok ? "Link copied. " : "Copy the link below. ") + (b.dataset.apple
-    ? "In Apple Podcasts on your iPhone: Library → ⋯ (top right) → Follow a Show by URL → paste → Follow. It then shows up in CarPlay."
+    ? "Opening Apple Podcasts: tap Follow. If it says it can't find the show, clear the box, paste, and tap Follow again. "
+      + "(No app opened? In Podcasts: Library → ⋯ → Follow a Show by URL → paste.)"
     : "Paste it into your podcast app's Add by URL. Keep it to yourself: anyone with it can listen.");
+  if (b.dataset.apple) setTimeout(() => { location.href = "podcast://" + url.replace(/^https?:\/\//, ""); }, 250);
 });

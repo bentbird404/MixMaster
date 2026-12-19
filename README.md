@@ -146,8 +146,9 @@ Each episode is posted once; mixes already in the library when you set it up are
 
 **Shows** (in the menu) lists every show, and each show has a page with its ready mixes, its other
 episodes on BBC Sounds to request, a favourite button, and (for hosts and the admin only) a podcast feed. Subscribe to a show in
-Apple Podcasts or Overcast (and so listen in CarPlay): **Apple Podcasts** copies the link to paste in
-Library → ⋯ → Follow a Show by URL; **Overcast** opens Overcast's Add URL. Your listener page has a feed
+Apple Podcasts or Overcast (and so listen in CarPlay): **Open in Apple Podcasts** copies the link and opens
+the app's Follow a Show by URL box (via `podcast://`, which fills in http, so paste the copied https link
+if it doesn't take); **Overcast** opens Overcast's Add URL. Your listener page has a feed
 with every mix, and **Reset my feed links**. Subscribing on a show's page also makes the show one of
 your favourites and adds it to auto-download (Settings shows who subscribed), so its new episodes are
 downloaded and split as BBC puts them out.

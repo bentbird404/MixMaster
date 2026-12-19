@@ -19,9 +19,9 @@
 {% macro subscribe(url, overcast, show="") %}
 <div class="sub"{% if show %} data-show="{{ show }}"{% endif %}>
   <div class="row">
-    <button type="button" class="primary" data-apple="{{ url }}">Apple Podcasts</button>
-    <a class="btn" href="{{ overcast }}" data-overcast>Overcast</a>
-    <button type="button" data-copy="{{ url }}">Copy link</button>
+    <button type="button" class="primary" data-apple="{{ url }}">Open in Apple Podcasts</button>
+    <a class="btn" href="{{ overcast }}" data-overcast>Open in Overcast</a>
+    <button type="button" data-copy="{{ url }}">Copy feed link</button>
   </div>
   <p class="mut sub-help" hidden></p>
   <p class="ok sub-auto" hidden></p>
