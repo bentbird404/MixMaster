@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Sign up · Mixmaster{% endblock %}
+{% block body %}
+<div class="card login">
+  {% if done %}
+  <h1 style="margin-top:0">Check your email</h1>
+  <p>We sent a link to <b>{{ done }}</b>. Open it to confirm your address. Then the admin approves your account and you'll get another email.</p>
+  <p class="mut">The link works for 2 days.</p>
+  {% else %}
+  <form method="post" action="/signup">
+  <h1 style="margin-top:0">Sign up</h1>
+  <p class="mut">Accounts can listen to and download finished mixes, and ask for new ones. The admin approves each account.</p>
+  {% if error %}<div class="warn">{{ error }}</div>{% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <label class="field"><span>Username</span><input type="text" name="username" value="{{ form.username }}" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+  <label class="field"><span>Email</span><input type="email" name="email" value="{{ form.email }}" autocomplete="email" required></label>
+  <label class="field"><span>Password (8+ characters)</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+  <label class="field"><span>Password again</span><input type="password" name="password2" autocomplete="new-password" minlength="8" required></label>
+  <button class="primary big" style="width:100%">Sign up</button>
+  </form>
+  {% endif %}
+  <p class="mut" style="text-align:center;margin-bottom:0"><a href="/login">Log in</a></p>
+</div>
+{% endblock %}

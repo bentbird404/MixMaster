@@ -72,6 +72,8 @@ function problems(rows) {
   return { out, bad };
 }
 
+const likeCell = (t, i) => { const k = `${PID_KEY}:${Math.floor(t.start)}`;
+  return `<td><button class="tlike${LIKED_TRACKS.has(k) ? " on" : ""}" data-tlike="${i}" title="${LIKED_TRACKS.has(k) ? "Remove from" : "Save to"} your liked tracks">👀</button></td>`; };
 function renderTracks() {
   const editing = st.trkEdit, rows = editing ? st.draft : job.tracks;
   $("#trk-count").textContent = `· ${rows.length} · mix length ${fmt(job.duration || 0)}`;
@@ -82,11 +84,11 @@ function renderTracks() {
                           : rowsWithLengths(rows);
   const { bad } = editing ? problems(rows) : { bad: new Set() };
   const canPlay = job.audio.state === "ready";
-  const head = `<tr><th class="num">#</th>${canPlay ? "<th></th>" : ""}<th>Artist</th><th>Title</th><th class="num">Start</th><th class="num">Time</th>${editing ? "<th></th>" : ""}</tr>`;
+  const head = `<tr><th class="num">#</th>${canPlay ? "<th></th>" : ""}<th>Artist</th><th>Title</th><th class="num">Start</th><th class="num">Time</th>${editing ? "<th></th>" : CAN_LIKE ? "<th></th>" : ""}</tr>`;
   const body = withLen.map((t, i) => {
     const play = canPlay ? `<td><button class="icon" data-play="${i}" title="Play from here">▶</button></td>` : "";
     const len = isNaN(t.length) ? "?" : fmt(t.length);
-    if (!editing) return `<tr data-i="${i}"><td class="num">${i + 1}</td>${play}<td>${esc(t.artist)}</td><td>${esc(t.title)}</td><td class="num mut">${fmt(t.start)}</td><td class="num">${len}</td></tr>`;
+    if (!editing) return `<tr data-i="${i}"><td class="num">${i + 1}</td>${play}<td>${esc(t.artist)}</td><td>${esc(t.title)}</td><td class="num mut">${fmt(t.start)}</td><td class="num">${len}</td>${CAN_LIKE ? likeCell(t, i) : ""}</tr>`;
     return `<tr data-i="${i}" class="${bad.has(i) ? "bad" : ""}"><td class="num">${i + 1}</td>${play}
       <td><input type="text" data-f="artist" value="${esc(t.artist)}"></td>
       <td><input type="text" data-f="title" value="${esc(t.title)}"></td>
@@ -99,6 +101,12 @@ function renderTracks() {
         <button class="icon" data-act="del" title="Remove">✕</button></td></tr>`;
   }).join("");
   $("#trk-table").innerHTML = head + body;
+  $("#trk-table").querySelectorAll("[data-tlike]").forEach(b => b.onclick = async () => {
+    const on = !b.classList.contains("on");
+    const r = await fetch("/api/tracklike", { method: "POST", headers: { "Content-Type": "application/json",
+      "X-CSRF": document.querySelector("meta[name=csrf]").content }, body: JSON.stringify({ job: JOB_ID, i: +b.dataset.tlike, on }) }).then(r => r.json());
+    if (!r.error) { on ? LIKED_TRACKS.add(r.key) : LIKED_TRACKS.delete(r.key); renderTracks(); }
+  });
 
   if (!editing) {
     $("#trk-edit").onclick = () => { st.trkEdit = true; st.warned = false; st.draft = job.tracks.map(t => ({ ...t })); $("#trk-warn").innerHTML = ""; renderTracks(); };

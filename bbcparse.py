@@ -38,7 +38,7 @@ class Mix:
 
     @property
     def album_title(self):
-        return f"({self.date}) {self.brand}"
+        return f"{self.brand} ({self.date})"
 
     @property
     def mp3_name(self):
@@ -137,9 +137,12 @@ def from_cue(mix, cue_text):
                 if key == "PERFORMER":
                     mix.artist = val
                 else:
-                    mt = re.match(r"\((\d{4}-\d{2}-\d{2})\)\s*(.*)", val)
+                    mt = re.fullmatch(r"(.*?)\s*\((\d{4}-\d{2}-\d{2})\)", val)       # "Show (date)"
+                    mo = re.fullmatch(r"\((\d{4}-\d{2}-\d{2})\)\s*(.*)", val)       # older "(date) Show"
                     if mt:
-                        mix.date, mix.brand = mt.groups()
+                        mix.brand, mix.date = mt.groups()
+                    elif mo:
+                        mix.date, mix.brand = mo.groups()
             else:
                 cur["performer" if key == "PERFORMER" else "title"] = val
         elif line.startswith("TRACK"):
@@ -177,12 +180,49 @@ def http_get(url, timeout=30, tries=6, log=print):
         delay *= 2
 
 
+PID_RE = re.compile(r"[bcdfghjklmnpqrstvwxyz][0-9bcdfghjklmnpqrstvwxyz]{7}")   # BBC programme ids
+BBC_HOSTS = {"www.bbc.co.uk", "bbc.co.uk", "www.bbc.com", "bbc.com"}
+
+
+def episode_pid(text):
+    """The episode id from a pasted BBC Sounds link or a bare id, or None.
+
+    Only https?://(www.)bbc.co.uk|bbc.com/sounds/play/<id> is accepted, with no
+    credentials or port. Nothing else from the text is ever used: the app only
+    requests URLs it builds itself from the id.
+    """
+    from urllib.parse import urlsplit
+    t = str(text or "").strip()
+    if not t or len(t) > 300 or any(ord(c) < 33 or ord(c) == 127 for c in t):
+        return None
+    if PID_RE.fullmatch(t):
+        return t
+    try:
+        u = urlsplit(t if "://" in t else "https://" + t)
+        host, port = (u.hostname or "").lower(), u.port
+    except ValueError:
+        return None
+    if u.scheme not in ("http", "https") or u.username or u.password or port or host not in BBC_HOSTS:
+        return None
+    m = re.fullmatch(r"/sounds/play/([0-9a-z]{8})/?", u.path)
+    return m.group(1) if m and PID_RE.fullmatch(m.group(1)) else None
+
+
 def fetch_page(pid_or_url, log=print):
     """Direct mode: needs the server's traffic to exit in the UK."""
-    m = re.search(r"([a-z0-9]{8})/?(?:[?#].*)?$", pid_or_url.strip())
-    if not m:
-        raise ValueError("That doesn't look like a BBC Sounds episode link")
-    return http_get(f"https://www.bbc.co.uk/sounds/play/{m.group(1)}", log=log).decode("utf-8")
+    pid = episode_pid(pid_or_url)
+    if not pid:
+        raise ValueError("Use a BBC Sounds episode link like https://www.bbc.co.uk/sounds/play/m0034bt8")
+    return http_get(f"https://www.bbc.co.uk/sounds/play/{pid}", log=log).decode("utf-8")
+
+
+def _refusal(result):
+    """Plain words for media selector refusals."""
+    if result == "geolocation":
+        return "BBC thinks this server is outside the UK. Check the VPN is connected to a UK server."
+    if result in ("selectionunavailable", "notfound"):
+        return "BBC no longer offers this episode (it has probably expired), so it can't be downloaded."
+    return f"BBC refused the download ({result}). Is traffic going through the UK VPN?"
 
 
 def stream_url(version_pid, log=print):
@@ -190,9 +230,16 @@ def stream_url(version_pid, log=print):
     The signed link is valid ~6h, so call this right before downloading."""
     url = ("https://open.live.bbc.co.uk/mediaselector/6/select/version/2.0/"
            f"mediaset/pc/vpid/{version_pid}/format/json")
-    j = json.loads(http_get(url, log=log))
+    import urllib.error
+    try:
+        j = json.loads(http_get(url, tries=3, log=log))
+    except urllib.error.HTTPError as e:   # it answers 403/404 with a JSON reason
+        try:
+            j = json.loads(e.read())
+        except Exception:
+            raise e
     if "media" not in j:
-        raise RuntimeError(f"Media selector refused: {j.get('result', j)} (is traffic routed via the UK?)")
+        raise RuntimeError(_refusal(j.get("result")))
     best = max(j["media"], key=lambda m: int(m.get("bitrate") or 0))
     conns = [c for c in best["connection"] if c["protocol"] == "https" and c["transferFormat"] == "hls"]
     conns.sort(key=lambda c: int(c.get("priority") or 99))
