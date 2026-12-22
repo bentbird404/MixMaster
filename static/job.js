@@ -74,6 +74,12 @@ function problems(rows) {
 
 const likeCell = (t, i) => { const k = `${PID_KEY}:${Math.floor(t.start)}`;
   return `<td><button class="tlike${LIKED_TRACKS.has(k) ? " on" : ""}" data-tlike="${i}" title="${LIKED_TRACKS.has(k) ? "Remove from" : "Save to"} your liked tracks">👀</button></td>`; };
+const EST_TIP = "BBC gave no usable start time for this track, so this is an even share of the gap. Edit the start to set it yourself.";
+const estTag = t => t.est ? `<span class="badge est" title="${EST_TIP}">est.</span> ` : "";
+function renderEstNote() {
+  const n = (st.trkEdit ? st.draft : job.tracks).filter(t => t.est).length;
+  $("#trk-est").innerHTML = n ? `<p class="mut"><span class="badge est">est.</span> ${n === 1 ? "1 start time is" : `${n} start times are`} estimated, because BBC gave no usable time. ${n === 1 ? "It's" : "They're"} spaced evenly up to the next known track.</p>` : "";
+}
 function renderTracks() {
   const editing = st.trkEdit, rows = editing ? st.draft : job.tracks;
   $("#trk-count").textContent = `· ${rows.length} · mix length ${fmt(job.duration || 0)}`;
@@ -88,11 +94,11 @@ function renderTracks() {
   const body = withLen.map((t, i) => {
     const play = canPlay ? `<td><button class="icon" data-play="${i}" title="Play from here">▶</button></td>` : "";
     const len = isNaN(t.length) ? "?" : fmt(t.length);
-    if (!editing) return `<tr data-i="${i}"><td class="num">${i + 1}</td>${play}<td>${esc(t.artist)}</td><td>${esc(t.title)}</td><td class="num mut">${fmt(t.start)}</td><td class="num">${len}</td>${CAN_LIKE ? likeCell(t, i) : ""}</tr>`;
+    if (!editing) return `<tr data-i="${i}"><td class="num">${i + 1}</td>${play}<td>${esc(t.artist)}</td><td>${esc(t.title)}</td><td class="num mut" style="white-space:nowrap">${estTag(t)}${fmt(t.start)}</td><td class="num">${len}</td>${CAN_LIKE ? likeCell(t, i) : ""}</tr>`;
     return `<tr data-i="${i}" class="${bad.has(i) ? "bad" : ""}"><td class="num">${i + 1}</td>${play}
       <td><input type="text" data-f="artist" value="${esc(t.artist)}"></td>
       <td><input type="text" data-f="title" value="${esc(t.title)}"></td>
-      <td class="num"><input type="text" class="time" data-f="start" value="${t.start === null ? esc(t._raw || "") : fmt(t.start)}"></td>
+      <td class="num" style="white-space:nowrap">${estTag(t)}<input type="text" class="time" data-f="start" value="${t.start === null ? esc(t._raw || "") : fmt(t.start)}"></td>
       <td class="num">${len}</td>
       <td style="white-space:nowrap">${canPlay ? `<button class="icon" data-act="here" title="Set start to the player position">⏱</button>` : ""}
         <button class="icon" data-act="up" title="Move up" ${i === 0 ? "disabled" : ""}>↑</button>
@@ -101,6 +107,7 @@ function renderTracks() {
         <button class="icon" data-act="del" title="Remove">✕</button></td></tr>`;
   }).join("");
   $("#trk-table").innerHTML = head + body;
+  renderEstNote();
   $("#trk-table").querySelectorAll("[data-tlike]").forEach(b => b.onclick = async () => {
     const on = !b.classList.contains("on");
     const r = await fetch("/api/tracklike", { method: "POST", headers: { "Content-Type": "application/json",
@@ -120,7 +127,8 @@ function renderTracks() {
     $("#trk-save").onclick = saveTracks;
     $("#trk-table").querySelectorAll("input").forEach(el => el.oninput = () => {
       const i = +el.closest("tr").dataset.i, f = el.dataset.f;
-      if (f === "start") { const v = parseTime(el.value); st.draft[i].start = v; st.draft[i]._raw = el.value; }
+      if (f === "start") { const v = parseTime(el.value); st.draft[i].start = v; st.draft[i]._raw = el.value;
+        if (st.draft[i].est) { delete st.draft[i].est; el.parentNode.querySelector(".est")?.remove(); renderEstNote(); } }
       else st.draft[i][f] = el.value;
       st.warned = false;
       if (f === "start") refreshLengths();
@@ -131,7 +139,7 @@ function renderTracks() {
       if (b.dataset.act === "down") [d[i + 1], d[i]] = [d[i], d[i + 1]];
       if (b.dataset.act === "del") d.splice(i, 1);
       if (b.dataset.act === "ins") d.splice(i + 1, 0, blank(i + 1));
-      if (b.dataset.act === "here") { d[i].start = Math.floor(audioEl().currentTime); d[i]._raw = ""; }
+      if (b.dataset.act === "here") { d[i].start = Math.floor(audioEl().currentTime); d[i]._raw = ""; delete d[i].est; }
       changed();
     });
   }
@@ -164,7 +172,7 @@ async function saveTracks() {
     $("#trk-warn").innerHTML = `<div class="warn"><b>Check these before saving:</b><br>${out.map(esc).join("<br>")}<br>Press Save again to save anyway.</div>`;
     return;
   }
-  job = await api("/tracks", { tracks: d.map(({ artist, title, start }) => ({ artist, title, start })) });
+  job = await api("/tracks", { tracks: d.map(({ artist, title, start, est }) => ({ artist, title, start, est })) });
   st.trkEdit = false; st.warned = false; $("#trk-warn").innerHTML = ""; renderTracks(); renderCue();
 }
 

@@ -44,6 +44,8 @@ BBC Sounds streams only play in the UK, so the app runs inside a
 **Editing an episode**
 - Album tags (artist, album, year, genre, comment) and the tracklist: add, remove,
   reorder and retime tracks, with a preview player to hear where each track starts.
+- Tracks BBC gives no start time (or the same time as the track before) are spaced evenly up to
+  the next known start, or the end of the mix. They're marked **est.** in Advanced mode.
 - Audio: downloaded from BBC (320k AAC, no re-encode), or upload your own mp3/m4a.
 - Output: **Raw** (m4a + cover.jpg + .cue), **Split** (mp3 320k or m4a per track), or **Both**.
 - Naming: album `Show (YYYY-MM-DD)`, album artist = the guest, plus an Intro track at 00:00.

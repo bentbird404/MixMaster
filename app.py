@@ -797,7 +797,8 @@ def api_tracks(jid):
     for t in request.get_json(force=True).get("tracks", []):
         tracks.append(dict(artist=str(t.get("artist", "")).strip(),
                            title=str(t.get("title", "")).strip(),
-                           start=max(0, int(float(t.get("start", 0))))))
+                           start=max(0, int(float(t.get("start", 0)))),
+                           **({"est": True} if t.get("est") is True else {})))
     job["tracks"] = tracks
     jobs.save(job)
     return jsonify(_view(job))

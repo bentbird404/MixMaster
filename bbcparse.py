@@ -10,6 +10,7 @@ class Track:
     start: int          # seconds from start of mix
     performer: str
     title: str
+    est: bool = False   # BBC gave no usable start time: this one is worked out by spread()
 
 
 @dataclass
@@ -73,6 +74,39 @@ def _track_title(t):
     return title
 
 
+def spread(starts, end):
+    """Give tracks without a time of their own an even share of the gap they sit in.
+
+    starts: seconds in track order, None where unknown. A track that starts at the same second as
+    the one before it counts as unknown too. Such a run, plus the timed track before it, is divided
+    equally up to the next known start (or `end`, the length of the mix). Unknown tracks before the
+    first known one share the time from 0. Returns [(start, estimated)].
+    """
+    out, i, n = [], 0, len(starts)
+    while i < n:
+        known = starts[i] is not None
+        a = starts[i] if known else 0
+        j = i + 1
+        while j < n and (starts[j] is None or known and starts[j] == a):
+            j += 1
+        b = max(a, starts[j] if j < n else int(end or 0))
+        out += [(a + (b - a) * k // (j - i), not known or k > 0) for k in range(j - i)]
+        i = j
+    return out
+
+
+def _in_order(segs):
+    """[(start or None, segment)]: timed ones by start; one without a time stays after the track BBC lists it after."""
+    keyed, last = [], -1
+    for s in segs:
+        start = (s.get("offset") or {}).get("start")
+        if start is not None:
+            start = last = int(start)
+        keyed.append((last, start, s))
+    keyed.sort(key=lambda k: k[0])   # stable
+    return [(start, s) for _, start, s in keyed]
+
+
 def parse(html, intro_label="Intro"):
     nd = _next_data(html)
     mods = {m.get("id"): m for m in _modules(nd)}
@@ -97,14 +131,14 @@ def parse(html, intro_label="Intro"):
         comments=((ep.get("synopses") or {}).get("medium") or (ep.get("synopses") or {}).get("short") or "").strip(),
         image_url=img,
     )
-    segs = [s for s in (mods.get("aod_tracks") or {}).get("data") or []
-            if s.get("segment_type") == "music" and s.get("offset")]
-    segs.sort(key=lambda s: s["offset"]["start"])
-    if segs and segs[0]["offset"]["start"] > 0 and intro_label:
+    segs = _in_order([s for s in (mods.get("aod_tracks") or {}).get("data") or []
+                      if s.get("segment_type") == "music"])
+    if segs and (segs[0][0] or 0) > 0 and intro_label:
         mix.tracks.append(Track(0, brand, intro_label))
-    for s in segs:
+    times = spread([start for start, _ in segs], mix.duration)
+    for (_, s), (start, est) in zip(segs, times):
         t = s.get("titles") or {}
-        mix.tracks.append(Track(int(s["offset"]["start"]), (t.get("primary") or "").strip(), _track_title(t)))
+        mix.tracks.append(Track(start, (t.get("primary") or "").strip(), _track_title(t), est))
     return mix
 
 

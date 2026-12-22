@@ -83,7 +83,8 @@ def create(mix, upload=None):
     jid = uuid.uuid4().hex[:10]
     os.makedirs(wdir(jid))
     mixd = _mix_fields(mix)
-    tracks = [dict(artist=t.performer, title=t.title, start=t.start) for t in mix.tracks]
+    tracks = [dict(artist=t.performer, title=t.title, start=t.start, **({"est": True} if t.est else {}))
+              for t in mix.tracks]
     job = dict(
         id=jid, created=time.time(),
         source=dict(page_url=mix.page_url, episode_pid=mix.episode_pid,
@@ -303,6 +304,24 @@ def _download(job):
 
 # ---------- processing ----------
 
+def _spread_times(job):
+    """Mixes read before start times were estimated can hold tracks with no length: fix those from BBC's
+    times. Times changed by hand are left alone."""
+    orig = (job.get("orig") or {}).get("tracks") or []
+    starts = [int(t["start"]) for t in job["tracks"]]
+    if starts != [int(t["start"]) for t in orig] or starts != sorted(starts):
+        return
+    n = 0
+    for i, (start, est) in enumerate(bbcparse.spread(starts, duration(job))):
+        if est and start != starts[i]:
+            n += 1
+            for t in (job["tracks"][i], orig[i]):
+                t.update(start=start, est=True)
+    if n:
+        _jlog(job, "process", f"Estimated the start of {n} track{'' if n == 1 else 's'} with no time of {'its' if n == 1 else 'their'} own")
+        save(job)
+
+
 def start_process(job):
     with _lock:
         if job["process"]["state"] in ("waiting", "running"):
@@ -337,6 +356,7 @@ def _process(job):
         if job["audio"]["state"] != "ready":
             raise RuntimeError(f"No audio: {job['audio'].get('error') or job['audio']['state']}")
         pr["state"] = "running"
+        _spread_times(job)
         src = audio_path(job)
         ext = os.path.splitext(src)[1].lower()
         mode = job["options"]["mode"]

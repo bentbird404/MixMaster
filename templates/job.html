@@ -24,6 +24,7 @@
     <div class="row" id="trk-btns"></div></div>
   <div id="player-wrap"></div>
   <div id="trk-warn"></div>
+  <div id="trk-est"></div>
   <div class="tablewrap"><table id="trk-table"></table></div>
 </section>
 
@@ -54,5 +55,5 @@
 
 <script>const JOB_ID = {{ job.id|tojson }}, CAN_LIKE = {{ 'true' if job.process.state == 'done' else 'false' }},
   PID_KEY = {{ pid_key|tojson }}, LIKED_TRACKS = new Set({{ liked_tracks|tojson }});</script>
-<script src="{{ url_for('static', filename='job.js') }}?v=4"></script>
+<script src="{{ url_for('static', filename='job.js') }}?v=5"></script>
 {% endblock %}
