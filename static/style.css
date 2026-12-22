@@ -80,6 +80,7 @@ pre.cmd{background:var(--input);border:1px solid var(--line);border-radius:8px;p
 .badge{font-size:11px;font-weight:600;border-radius:20px;padding:1px 8px;background:var(--line);color:var(--mut)}
 .badge.exp-soon{background:var(--err);color:#fff}
 .badge.exp-mid{background:var(--warnbg);color:var(--warn)}
+.badge.est{background:var(--warnbg);color:var(--warn)}
 .badge.have{background:var(--ok);color:#fff}
 .badge.queued{background:var(--acc2);color:var(--acc)}
 .thumb{width:48px;height:48px;border-radius:6px;object-fit:cover;background:var(--line);flex:none}
