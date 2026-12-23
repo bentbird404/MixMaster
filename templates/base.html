@@ -28,7 +28,7 @@
 </header>
 <div id="mini" class="mini" hidden></div></div>
 <div id="mm-host" hidden></div>
-<script src="{{ url_for('static', filename='player.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='player.js') }}?v=4"></script>
 <main>{% block body %}{% endblock %}</main>
 {% if is_admin %}<footer class="ver mut"><a href="/settings#version">Mixmaster {{ build.short or 'unknown version' }}{% if build.date_label %} · {{ build.date_label }}{% endif %}</a>
 {%- if build_update and build_update.state == 'behind' %} · <a class="upd" href="/settings#version">{{ build_update.behind }} newer commit{{ '' if build_update.behind == 1 else 's' }} on GitHub</a>{% endif %}</footer>{% endif %}

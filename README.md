@@ -150,6 +150,11 @@ docker compose exec mixmaster python -c "import mailer; mailer._send('you@exampl
 ```
 Every send is logged: see **Settings → Logs** (search "email"), or `docker compose logs mixmaster | grep -i email`.
 
+## Logs
+**Settings → Logs** shows what the app has been doing. The user menu narrows it to **All user
+activity** or to one person: signing in and out, playing, streaming, downloading, podcast
+downloads and requests. Likes and favourites are private, so they are never logged.
+
 ## Telegram
 Mixmaster can post each newly finished mix (cover, show, presenter, length, tracklist and a
 Listen button) to a Telegram group or channel. Create a bot with @BotFather (`/newbot`), add it
