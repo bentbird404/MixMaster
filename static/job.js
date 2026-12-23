@@ -20,12 +20,15 @@ const st = { mixEdit: false, trkEdit: false, draft: null, warned: false, artVer:
 
 // ---------- mix information ----------
 const MIXF = [["album", "Album (title)"], ["artist", "Album artist (performer)"], ["year", "Year"], ["genre", "Genre"], ["comments", "Comments"]];
+if (IMPORTED) MIXF.splice(1, 0, ["brand", "Show or series"]);
+const ORIGIN = IMPORTED ? "when it was imported" : "from the BBC page";
 
 function renderMix() {
   const m = job.mix;
   $("#hdr-artist").textContent = m.artist; $("#hdr-album").textContent = m.album;
   const img = $("#art");
   img.src = job.has_art ? `/job/${JOB_ID}/art.jpg?v=${st.artVer}` : job.source.image_url;
+  img.style.visibility = job.has_art || job.source.image_url ? "" : "hidden";
   if (!st.mixEdit) {
     $("#mix-btns").innerHTML = `<button id="mix-edit">Edit</button>`;
     $("#mix-edit").onclick = () => { st.mixEdit = true; renderMix(); };
@@ -36,7 +39,7 @@ function renderMix() {
   }
   $("#mix-btns").innerHTML = `<button id="mix-revert" class="danger">Revert to original</button><button id="mix-cancel">Cancel</button><button id="mix-save" class="primary">Save</button>`;
   $("#mix-body").innerHTML = MIXF.map(([k, l]) => `<label class="field"><span>${l}</span>${k === "comments"
-      ? `<textarea data-k="${k}" rows="4">${esc(m[k])}</textarea>` : `<input type="text" data-k="${k}" value="${esc(m[k])}">`}</label>`).join("");
+      ? `<textarea data-k="${k}" rows="4">${esc(m[k])}</textarea>` : `<input type="text" data-k="${k}"${k === "brand" ? ' list="shows"' : ""} value="${esc(m[k])}">`}</label>`).join("");
   $("#art-edit").innerHTML = `<label class="field"><span>New artwork</span><input type="file" id="art-file" accept="image/jpeg,image/png"></label>`;
   $("#art-file").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -51,7 +54,7 @@ function renderMix() {
     job = await api("/mix", body); st.mixEdit = false; renderMix(); renderCue();
   };
   $("#mix-revert").onclick = async () => {
-    if (!confirm("Put the mix information and artwork back to what was read from the BBC page?")) return;
+    if (!confirm(`Put the mix information and artwork back to what was read ${ORIGIN}?`)) return;
     job = await api("/mix/revert", {}); st.artVer++; st.mixEdit = false; renderMix(); renderCue();
   };
 }
@@ -74,11 +77,11 @@ function problems(rows) {
 
 const likeCell = (t, i) => { const k = `${PID_KEY}:${Math.floor(t.start)}`;
   return `<td><button class="tlike${LIKED_TRACKS.has(k) ? " on" : ""}" data-tlike="${i}" title="${LIKED_TRACKS.has(k) ? "Remove from" : "Save to"} your liked tracks">👀</button></td>`; };
-const EST_TIP = "BBC gave no usable start time for this track, so this is an even share of the gap. Edit the start to set it yourself.";
+const EST_TIP = IMPORTED ? "The tracklist has no start time for this track, so this is an even share of the gap. Edit the start to set it yourself." : "BBC gave no usable start time for this track, so this is an even share of the gap. Edit the start to set it yourself.";
 const estTag = t => t.est ? `<span class="badge est" title="${EST_TIP}">est.</span> ` : "";
 function renderEstNote() {
   const n = (st.trkEdit ? st.draft : job.tracks).filter(t => t.est).length;
-  $("#trk-est").innerHTML = n ? `<p class="mut"><span class="badge est">est.</span> ${n === 1 ? "1 start time is" : `${n} start times are`} estimated, because BBC gave no usable time. ${n === 1 ? "It's" : "They're"} spaced evenly up to the next known track.</p>` : "";
+  $("#trk-est").innerHTML = n ? `<p class="mut"><span class="badge est">est.</span> ${n === 1 ? "1 start time is" : `${n} start times are`} estimated, because ${IMPORTED ? "the tracklist has none" : "BBC gave no usable time"}. ${n === 1 ? "It's" : "They're"} spaced evenly up to the next known track.</p>` : "";
 }
 function renderTracks() {
   const editing = st.trkEdit, rows = editing ? st.draft : job.tracks;
@@ -121,7 +124,7 @@ function renderTracks() {
     $("#trk-add").onclick = () => { st.draft.push(blank(st.draft.length)); changed(); };
     $("#trk-cancel").onclick = () => { st.trkEdit = false; $("#trk-warn").innerHTML = ""; renderTracks(); };
     $("#trk-revert").onclick = async () => {
-      if (!confirm("Put all tracks back to what was read from the BBC page?")) return;
+      if (!confirm(`Put all tracks back to what was read ${ORIGIN}?`)) return;
       job = await api("/tracks/revert", {}); st.trkEdit = false; $("#trk-warn").innerHTML = ""; renderTracks(); renderCue();
     };
     $("#trk-save").onclick = saveTracks;
@@ -133,13 +136,14 @@ function renderTracks() {
       st.warned = false;
       if (f === "start") refreshLengths();
     });
+    $("#trk-table").querySelectorAll('[data-f="start"]').forEach(el => el.onchange = () => { if (st.draft.some(t => t.est)) { respread(); refreshStarts(); } });
     $("#trk-table").querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
       const i = +b.closest("tr").dataset.i, d = st.draft;
       if (b.dataset.act === "up") [d[i - 1], d[i]] = [d[i], d[i - 1]];
       if (b.dataset.act === "down") [d[i + 1], d[i]] = [d[i], d[i + 1]];
       if (b.dataset.act === "del") d.splice(i, 1);
       if (b.dataset.act === "ins") d.splice(i + 1, 0, blank(i + 1));
-      if (b.dataset.act === "here") { d[i].start = Math.floor(audioEl().currentTime); d[i]._raw = ""; delete d[i].est; }
+      if (b.dataset.act === "here") { d[i].start = Math.floor(audioEl().currentTime); d[i]._raw = ""; delete d[i].est; respread(); }
       changed();
     });
   }
@@ -153,6 +157,16 @@ function blank(at) {  // new track with 0 length: starts where the next one star
   const d = st.draft, next = d[at];
   return { artist: "", title: "", start: next ? next.start : Math.floor(job.duration || (d.length ? d[d.length - 1].start : 0)) };
 }
+function respread() {   // estimated tracks share the gap between the times around them, so they move when one is set
+  const d = st.draft, end = Math.floor(job.duration || 0);
+  for (let i = 0; i < d.length; i++) {
+    if (!d[i].est || !i) continue;
+    let j = i; while (j < d.length && d[j].est) j++;
+    const a = d[i - 1].start, b = j < d.length ? d[j].start : end;
+    if (a !== null && b !== null && b > a) for (let k = i; k < j; k++) d[k].start = Math.floor(a + (b - a) * (k - i + 1) / (j - i + 1));
+    i = j;
+  }
+}
 function changed() { st.warned = false; renderTracks(); }
 function refreshLengths() {   // update the Time column + highlights without re-rendering inputs
   const d = st.draft, { bad } = problems(d);
@@ -162,6 +176,10 @@ function refreshLengths() {   // update the Time column + highlights without re-
     tr.children[tr.children.length - 2].textContent = isNaN(len) ? "?" : fmt(len);
     tr.classList.toggle("bad", bad.has(i));
   });
+}
+function refreshStarts() {   // put estimated starts back in their boxes without losing focus
+  $("#trk-table").querySelectorAll("tr[data-i]").forEach(tr => { const t = st.draft[+tr.dataset.i]; if (t.est) tr.querySelector('[data-f="start"]').value = fmt(t.start); });
+  refreshLengths();
 }
 async function saveTracks() {
   const d = st.draft, { out } = problems(d);
@@ -208,7 +226,7 @@ function renderProc() {
   const a = job.audio, box = $("#audio-box"), now = Date.now() / 1000 - clockSkew;
   let html = "";
   if (a.state === "ready") {
-    html = `<p class="ok">✓ Audio ready${a.kind === "upload" ? " (uploaded)" : " (downloaded from BBC)"} · ${fmtClock(a.duration || 0)}</p>`;
+    html = `<p class="ok">✓ Audio ready${a.kind === "import" ? " (imported)" : a.kind === "upload" ? " (uploaded)" : " (downloaded from BBC)"} · ${fmtClock(a.duration || 0)}</p>`;
   } else if (a.state === "downloading") {
     const el = now - a.started, pct = Math.round((a.progress || 0) * 100);
     const eta = a.progress > 0.02 ? el / a.progress - el : null;

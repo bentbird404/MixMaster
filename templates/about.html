@@ -13,6 +13,17 @@
   <li><b>Go.</b> Raw saves the untouched mix with tags, artwork and a cue file. Split cuts it at each start time into separate files (mp3 320k or m4a, set in Settings), each tagged with track number, artist, title, album, album artist, year, genre, comments and artwork.</li>
 </ol></section>
 
+<section class="card"><h2>Adding mixes you already have</h2>
+<p>Copy them into <code>{{ import_host }}/</code> on the server. Each folder is one mix; a loose audio file works too, with its <code>.cue</code>, <code>.txt</code> or cover beside it under the same name.</p>
+<ul>
+  <li><b>With a cue file</b>, or a text tracklist with a time on every track: split and added by itself.</li>
+  <li><b>With a tracklist but no times</b> (or some missing): added to <b>Old mixes</b> on the home page, tracks spaced evenly. Open it, play the mix and press ⏱ on each track as it starts, then Go.</li>
+  <li><b>Already split into tracks</b>: your track files are used as they are, retagged and renamed to match the rest.</li>
+  <li><b>A series</b>: put its mixes in a folder named after it, like <code>{{ import_host }}/Global Underground/Sasha - Ibiza/</code>. The folder name becomes the show and each mix is an episode of it. You can also change a mix's show later in Advanced mode.</li>
+  <li><b>Not in a show folder?</b> It goes to the show its name mentions, or to <b>Mix CDs</b>. Each disc of a CD is its own mix.</li>
+</ul>
+<p class="mut">Your originals are moved to <code>{{ import_host }}/imported/</code>, unchanged. Delete them from there when you're happy.</p></section>
+
 <section class="card"><h2>Where things go</h2>
 <p>Each mix gets a folder here: <code>{{ save_host }}/&lt;Album artist&gt; - &lt;Show&gt; (&lt;date&gt;)/</code> with <code>cover.jpg</code>, the raw mix and its <code>.cue</code>, and a <code>tracks/</code> folder. The processing page also offers a zip download.</p>
 <p class="mut">Change the folder in <a href="/settings">Settings</a>. Work in progress (uploads, downloaded audio, edits) lives in <code>{{ work_host }}/</code>, so it survives a restart.</p></section>

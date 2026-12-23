@@ -11,6 +11,8 @@ LOG = logging.getLogger("mixmaster")
 DATA = os.environ.get("MIXMASTER_DATA", "/data/mixes")
 WORK = os.environ.get("MIXMASTER_WORK", os.path.join(DATA, ".work"))
 
+CD_SHOW = "Mix CDs"   # what imported mixes with no radio show are filed under (as their "show")
+
 _lock = threading.RLock()
 JOBS = {}      # id -> dict (the job.json content)
 PROCS = {}     # id -> running ffmpeg Popen (for cancel)
@@ -113,6 +115,39 @@ def create(mix, upload=None):
     return job
 
 
+def create_local(mixd, tracks, stage, info):
+    """A mix from the drop folder (importer.py). stage(dir) puts its audio in dir and returns
+    (audio file name, parts, cover bytes or None). parts: tracks that were already split, as
+    [{file, start, end}], used as they are instead of cutting the mix. info: see importer.py."""
+    jid = uuid.uuid4().hex[:10]
+    os.makedirs(wdir(jid))
+    try:
+        audio, parts, art = stage(wdir(jid))
+        dur = probe_duration(os.path.join(wdir(jid), audio))
+        if art:
+            for n in ("cover.orig.jpg", "cover.jpg"):
+                with open(os.path.join(wdir(jid), n), "wb") as f:
+                    f.write(art)
+        job = dict(
+            id=jid, created=time.time(), parts=parts,
+            source=dict(page_url="", episode_pid=None, version_pid=None, image_url="", duration=dur),
+            mix=mixd, tracks=tracks, orig=dict(mix=dict(mixd), tracks=[dict(t) for t in tracks]),
+            art=dict(state="ready" if art else "none", custom=False),
+            audio=dict(state="ready", file=audio, kind="import", duration=dur, progress=1,
+                       started=None, finished=time.time(), error=None, log=[]),
+            options=dict(mode=settings.get()["default_mode"]),
+            process=dict(state="idle", step="", done=0, total=0, started=None,
+                         finished=None, error=None, log=[], outdir=None, outputs=[]),
+        )
+        job["import"] = info
+        save(job)
+    except BaseException:
+        shutil.rmtree(wdir(jid), ignore_errors=True)
+        raise
+    JOBS[jid] = job
+    return job
+
+
 def _fetch_art(job):
     try:
         data = bbcparse.http_get(job["source"]["image_url"], log=LOG.info)
@@ -176,6 +211,17 @@ def raw_name(job, ext):
     return splitter.safe(base) + ext
 
 
+def episode_name(job):
+    """What a mix is called within its show: the guest, plus the title if it isn't just "Show (date)"."""
+    m = job["mix"]
+    artist, album, brand = m.get("artist") or "", m.get("album") or "", m.get("brand") or ""
+    if not job.get("import") or re.search(r"\(\d{4}(-\d\d-\d\d)?\)$", album) and album.rsplit(" (", 1)[0].lower() == brand.lower():
+        return artist
+    if brand and re.match(re.escape(brand) + r"(:| \d+:) ", album, re.I):   # "Series: Title", "Series 13: Title"
+        album = album[len(brand):].lstrip(": ")
+    return " – ".join(x for x in (artist, album) if x)
+
+
 def out_dir(job):
     m = job["mix"]
     album = re.sub(r"^\((\d{4}-\d{2}-\d{2})\)\s*(.+)$", r"\2 (\1)", m["album"])
@@ -205,7 +251,7 @@ def cue_text(job, file_name=None):
     out += [f"PERFORMER {q(m['artist'])}", f"TITLE {q(m['album'])}", f"FILE {q(file_name)} {ftype}"]
     for i, t in enumerate(job["tracks"], 1):
         out += [f"  TRACK {i:02d} AUDIO", f"    PERFORMER {q(t['artist'])}",
-                f"    TITLE {q(t['title'])}", f"    INDEX 01 {bbcparse.cue_time(int(t['start']))}"]
+                f"    TITLE {q(t['title'])}", f"    INDEX 01 {bbcparse.cue_time(t['start'])}"]
     return "\n".join(out) + "\n"
 
 
@@ -307,6 +353,8 @@ def _download(job):
 def _spread_times(job):
     """Mixes read before start times were estimated can hold tracks with no length: fix those from BBC's
     times. Times changed by hand are left alone."""
+    if job.get("import"):   # estimated when it was imported
+        return
     orig = (job.get("orig") or {}).get("tracks") or []
     starts = [int(t["start"]) for t in job["tracks"]]
     if starts != [int(t["start"]) for t in orig] or starts != sorted(starts):
@@ -403,11 +451,17 @@ def _process(job):
                     pr["done"] = i + 1
                     continue
                 dest = splitter.track_path(tdir, i + 1, t, fmt, ext)
-                args = ["-i", src, "-ss", str(t["start"])]
-                if end is not None:
-                    args += ["-to", str(end)]
+                own = next((p for p in job.get("parts") or [] if p["start"] == t["start"] and p["end"] == end), None)
+                if own:   # it came already split: use that file, not a cut from the joined mix
+                    one = os.path.join(wdir(job["id"]), own["file"])
+                    dest = splitter.track_path(tdir, i + 1, t, fmt, os.path.splitext(one)[1])
+                    args = ["-i", one]
+                else:
+                    args = ["-i", src, "-ss", str(t["start"])]
+                    if end is not None:
+                        args += ["-to", str(end)]
                 args += ["-map", "0:a", "-map_metadata", "-1"]
-                if fmt == "mp3" and ext != ".mp3":
+                if fmt == "mp3" and os.path.splitext(args[1])[1] != ".mp3":
                     args += ["-c:a", "libmp3lame", "-b:a", "320k"]
                 else:
                     args += ["-c", "copy"]
@@ -452,7 +506,10 @@ def _rank(j):
 
 
 def find_by_pid(pid):
-    hits = [j for j in JOBS.values() if j["source"].get("episode_pid") == pid]
+    """The mix for an episode. Imported mixes have no episode id: their own id stands in for it."""
+    if pid in JOBS and not JOBS[pid]["source"].get("episode_pid"):
+        return JOBS[pid]
+    hits = [j for j in JOBS.values() if pid and j["source"].get("episode_pid") == pid]
     return max(hits, key=_rank) if hits else None
 
 

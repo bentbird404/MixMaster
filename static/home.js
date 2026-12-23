@@ -36,6 +36,22 @@ if ($("#queue")) {
   $("#q-start").onclick = async e => { e.target.disabled = true; try { await post("/api/queue/start"); } finally { e.target.disabled = false; } loadQueue(); };
 }
 
+// ---------- old mixes from the drop folder ----------
+async function loadImport() {
+  const box = $("#import"); if (!box) return;
+  let d; try { d = await (await fetch("/api/import")).json(); } catch (e) { return; }
+  const row = (name, note, cls, link) => `<div class="q-row"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(name)}<br><span class="${cls}">${note}</span></span>${link || ""}</div>`;
+  box.hidden = !(d.items.length || d.todo.length || d.error);
+  const html = (d.error ? `<div class="warn">${esc(d.error)}</div>` : "")
+    + (d.todo.length ? `<h3>To finish (${d.todo.length})</h3>` + d.todo.map(t => row(t.name, [...(t.error ? [`Splitting failed: ${t.error}`] : []), ...t.review].map(esc).join("<br>") || "Not split yet", "mut", `<a class="icon btn" href="/job/${esc(t.id)}">Open</a>`)).join("") : "")
+    + (d.items.length ? `<h3>In the folder (${d.items.length})</h3>` + d.items.map(i => row(i.name, esc(i.detail), i.state === "held" ? "err" : "mut")).join("") : "");
+  if (box.dataset.h !== html) { if (box.dataset.h !== undefined) reload(); box.dataset.h = html; $("#imp-list").innerHTML = html; }
+}
+if ($("#import")) {
+  loadImport(); setInterval(loadImport, 5000);
+  $("#imp-check").onclick = async e => { e.target.disabled = true; try { await post("/api/import/check"); } finally { setTimeout(() => { e.target.disabled = false; loadImport(); }, 1500); } };
+}
+
 // ---------- library delete ----------
 const dlg = $("#del-dlg");
 let delId = null;

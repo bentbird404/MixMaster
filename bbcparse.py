@@ -147,7 +147,8 @@ def _q(s):
 
 
 def cue_time(sec):
-    return f"{sec // 60:02d}:{sec % 60:02d}:00"   # minutes run past 60 (common cue-sheet convention for long mixes)
+    whole = int(sec)
+    return f"{whole // 60:02d}:{whole % 60:02d}:{min(74, round((sec - whole) * 75)):02d}"   # minutes run past 60 (common cue-sheet convention for long mixes)
 
 
 def to_cue(mix):

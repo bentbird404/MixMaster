@@ -26,7 +26,7 @@
     const b = [];
     switch (it.state) {
       case "split": b.push(st("split", "Split")); break;
-      case "downloaded": b.push(st("work", "Downloaded, not split")); break;
+      case "downloaded": b.push(it.todo ? st("exp", "Needs finishing", "Imported. Open it in Advanced mode to finish it") : st("work", "Downloaded, not split")); break;
       case "processing": b.push(st("work", "Splitting")); break;
       case "downloading": case "qdownloading": b.push(st("work", `Downloading ${pct(it.progress)}%`)); break;
       case "notdl": b.push(st("bbc", "Not downloaded")); break;
