@@ -20,7 +20,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import logging
 
-import mailer, settings
+import applog, mailer, settings
 
 LOG = logging.getLogger("mixmaster")
 
@@ -38,7 +38,7 @@ PUBLIC = {"login", "login_otp", "signup", "confirm", "static", "healthz", "favic
           "podcast_all", "podcast_show", "podcast_ep"}   # podcast feeds check their own secret link
 VIEWER = {"index", "logout", "account", "listen_page", "audio", "art", "zipped", "api_job",
           "api_latest", "api_show", "api_picker", "api_favourite", "api_like", "api_track_like", "liked_tracks_csv", "api_requests", "api_request_add",
-          "shows_page", "show_page", "feeds_reset", "api_subscribe", "api_stream", "stream_audio", "api_lib_rows"}
+          "shows_page", "show_page", "feeds_reset", "api_subscribe", "api_stream", "stream_audio", "api_lib_rows", "api_played"}
 VIEWER_JOB = {"listen_page", "audio", "art", "zipped", "api_job"}   # only finished mixes
 
 MAX_FAILS, WINDOW = 5, 15 * 60        # 5 wrong tries per 15 minutes, per IP and per name
@@ -632,6 +632,7 @@ def signup():
                                        status="unconfirmed", created=time.strftime("%Y-%m-%d"), ts=time.time())
                     _write_json(USERS, users)
             if not error:
+                applog.activity(name, f"signed up from {_ip_log()}")
                 failed(_ip())    # counts toward the per-IP limit: 5 signups per 15 minutes
                 tok = _signer.dumps(dict(u=name, e=email))
                 mailer.send(email, "Confirm your Mixmaster account",
@@ -667,6 +668,8 @@ def confirm(token):
         if fresh:
             me["status"] = "pending"
             _write_json(USERS, u)
+    if fresh:
+        applog.activity(d["u"], "confirmed their email")
     if fresh and not approval_on():
         approve(d["u"])
         mailer.to_admin(f"Mixmaster: {d['u']} joined",

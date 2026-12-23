@@ -37,6 +37,20 @@ def _tg_parts(job):
     return link, (open(art, "rb").read() if art else None), jobs.duration(job)
 
 
+def _did(what, once=0):
+    """Log what the person making this request did (Settings → Logs, by user)."""
+    applog.activity(_me(), what, once)
+
+
+def _mix_name(job):
+    return " · ".join(x for x in (job["mix"].get("artist"), job["mix"].get("album")) if x) or job["id"]
+
+
+def _episode_name(pid):
+    e = next((e for e in _known_episodes() if e["pid"] == pid), None)
+    return f"{e['show']} · {e['title']} ({pid})" if e else pid
+
+
 def _done_pids():
     return [j["source"].get("episode_pid") or j["id"] for j in jobs.library() if j["process"]["state"] == "done"]
 
@@ -228,7 +242,8 @@ def settings_page():
 @app.get("/api/logs")
 def api_logs():
     n = max(50, min(int(request.args.get("n") or 500), 2000))
-    return jsonify(lines=applog.recent(request.args.get("level", "INFO"), request.args.get("q", ""), n))
+    lines, names = applog.recent(request.args.get("level", "INFO"), request.args.get("q", ""), n, request.args.get("user", ""))
+    return jsonify(lines=lines, users=sorted(names | {auth.ADMIN_USER, *auth.load_users()}, key=str.lower))
 
 
 def _settings(**kw):
@@ -306,6 +321,7 @@ def account():
         else:
             try:
                 auth.change_password(g.user, f.get("old", ""), f.get("new", ""), f.get("new2", ""))
+                _did("changed their password")
                 msg = "Password changed. You've been logged out everywhere else."
             except ValueError as e:
                 if "current password" in str(e):
@@ -358,6 +374,8 @@ def users_page():
                        + (f". Let in {', '.join(let_in)}, who were waiting" if let_in else ""))
             elif act == "add":
                 auth.add_user(name, f.get("email", "").strip(), f.get("password", "")); msg = f"Added {name}"
+            if msg:
+                _did(f"changed users: {msg}")
         except ValueError as e:
             err = str(e)
     users = sorted(auth.load_users().items(), key=lambda kv: ({"pending": 0, "unconfirmed": 1, "active": 2}.get(kv[1].get("status"), 3), kv[0].lower()))
@@ -488,6 +506,7 @@ def api_request_add():
         r, msg = requests_store.add(g.user or "admin", pid, **info)
     except ValueError as e:
         return jsonify(error=str(e)), 400
+    _did(f"requested {r['show'] or 'an episode'} · {r['title'] or pid} ({pid})")
     return jsonify(ok=True, message=msg)
 
 
@@ -510,6 +529,10 @@ def _admin_requests():
 def api_request_decide(rid):
     b = request.get_json(force=True)
     a = b.get("action")
+    r = next((r for r in requests_store.all_() if r["id"] == rid), None)
+    if r and a in ("remove", "retry", "approve", "decline"):
+        did = {"remove": "removed", "retry": "retried", "approve": "approved", "decline": "declined"}[a]
+        _did(f"{did} the request for {r['show']} · {r['title'] or r['pid']} (from {', '.join(r['users'])})")
     if a == "remove":
         requests_store.remove(rid)
     elif a == "retry":
@@ -628,6 +651,7 @@ def api_subscribe():
 def feeds_reset():
     if _podcasts_ok():
         feeds.token_for(_me(), reset=True)
+        _did("reset their podcast links")
     return redirect(url_for("account") + "#podcasts")
 
 
@@ -680,7 +704,7 @@ def podcast_show(token, name):
 
 @app.route("/podcast/<token>/ep/<name>", methods=["GET", "HEAD"])
 def podcast_ep(token, name):
-    _feed_user(token) or abort(404)
+    user = _feed_user(token) or abort(404)
     jid, _, kind = name.partition(".")
     job = jobs.get(jid)
     if not job or job["process"]["state"] != "done" or job["audio"]["state"] != "ready":
@@ -693,6 +717,8 @@ def podcast_ep(token, name):
     p, mime = feeds.enclosure(job)
     if kind not in ("m4a", "mp3") or not p:
         abort(404)
+    if request.method == "GET":   # apps fetch a mix in many parts: one line per mix every 6 hours
+        applog.activity(user, f"got {_mix_name(job)} in a podcast app", once=6 * 3600)
     resp = send_file(p, mimetype=mime, conditional=True, etag=True)   # whole file, with Range for seeking
     resp.headers["Cache-Control"] = "private, no-transform"
     return resp
@@ -740,6 +766,7 @@ def zipped(jid):
     out = job["process"].get("outdir")
     if job["process"]["state"] != "done" or not out or not os.path.isdir(out):
         abort(409)
+    _did(f"downloaded {_mix_name(job)}")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
         for root, _, files in os.walk(out):
@@ -865,6 +892,7 @@ def api_go(jid):
 @app.post("/api/job/<jid>/delete")
 def api_delete(jid):
     job = _job(jid)
+    _did(f"deleted {_mix_name(job)}")
     removed = jobs.delete(job, files=bool(request.get_json(force=True).get("files")))
     return jsonify(ok=True, removed=removed)
 
@@ -900,6 +928,21 @@ def stream_audio(pid):
         return jsonify(error=str(e)), 503
     return Response(body, mimetype="audio/aac", direct_passthrough=True,
                     headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/played")
+def api_played():
+    """The player says playback really started (opening a page already fetches some audio, so that doesn't count)."""
+    mid = str(request.get_json(force=True).get("id") or "")
+    if mid.startswith("bbc:"):
+        _streamable(mid[4:])
+        _did(f"streamed {_episode_name(mid[4:])}", once=1800)
+    else:
+        job = _job(mid)
+        if not auth.is_admin() and not _done(mid):
+            abort(404)
+        _did(f"played {_mix_name(job)}", once=1800)
+    return jsonify(ok=True)
 
 
 @app.get("/api/library")
@@ -1011,6 +1054,8 @@ def api_queue_start():
 def api_queue_add():
     body = request.get_json(force=True)
     n = jobs.queue_add(body.get("items") or [], body.get("process"))
+    if n:
+        _did(f"added {n} episode{'' if n == 1 else 's'} to the queue")
     return jsonify(added=n, queue=jobs.queue_view())
 
 

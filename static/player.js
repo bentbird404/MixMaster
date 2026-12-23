@@ -159,6 +159,12 @@
   on(audio, "error", recover);
   on(audio, "waiting", () => { clearTimeout(waitTimer); waitTimer = later(() => { if (audio.readyState < 3) recover(); }, 15000); });
   on(audio, "playing", () => clearTimeout(waitTimer));
+  on(audio, "playing", () => {   // once per loaded mix, for the admin's log of who played what
+    if (!cur || cur.told) return;
+    cur.told = true;
+    fetch("/api/played", { method: "POST", headers: { "Content-Type": "application/json",
+      "X-CSRF": document.querySelector("meta[name=csrf]").content }, body: JSON.stringify({ id: cur.id }) }).catch(() => {});
+  });
   const setLoading = v => { if (loading === v) return; loading = v; render(true); fire("mm-state"); };
   on(audio, "play", () => setLoading(audio.readyState < 3 || !!cur?.live && !audio.currentTime));
   on(audio, "waiting", () => { if (!audio.paused) setLoading(true); });

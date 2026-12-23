@@ -188,7 +188,8 @@
 <section class="card" id="logs">
   <div class="card-head"><div><h2>Logs</h2><div class="mut" id="log-meta">Newest first. Links and passwords are hidden.</div></div><button id="log-refresh">Refresh</button></div>
   <div class="row lt-tools">
-    <select id="log-level" style="width:auto"><option value="INFO">Everything</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option></select>
+    <select id="log-level" style="width:auto"><option value="INFO">Any level</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option></select>
+    <select id="log-user" style="width:auto" title="Whose activity"><option value="">App and users</option><option value="*">All user activity</option><optgroup label="One user"></optgroup></select>
     <input type="text" id="log-q" placeholder="Search, e.g. queue, email, auto-download, a job id…" style="flex:1;min-width:180px">
     <label class="mut" style="white-space:nowrap"><input type="checkbox" id="log-live"> Live</label>
   </div>
@@ -196,19 +197,25 @@
 </section>
 <script>
 (() => {
-  const box = document.getElementById("log-box"), lvl = document.getElementById("log-level"), q = document.getElementById("log-q"),
+  const box = document.getElementById("log-box"), lvl = document.getElementById("log-level"), who = document.getElementById("log-user"), q = document.getElementById("log-q"),
         live = document.getElementById("log-live"), meta = document.getElementById("log-meta");
   const e = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
   let t = null, timer = null;
   async function load() {
     try {
-      const r = await (await fetch(`/api/logs?level=${lvl.value}&q=${encodeURIComponent(q.value.trim())}`, { cache: "no-store" })).json();
+      const r = await (await fetch(`/api/logs?level=${lvl.value}&user=${encodeURIComponent(who.value)}&q=${encodeURIComponent(q.value.trim())}`, { cache: "no-store" })).json();
+      const grp = who.querySelector("optgroup"), names = JSON.stringify(r.users);
+      if (grp.dataset.names !== names) {   // only when someone is new, and keep what's picked
+        const picked = who.value;
+        grp.replaceChildren(...r.users.map(u => new Option(u, u))); grp.dataset.names = names;
+        who.value = picked; if (who.selectedIndex < 0) who.value = "";
+      }
       box.innerHTML = r.lines.length ? r.lines.map(l => `<div class="ll ${l.lvl.toLowerCase()}">${e(l.text)}</div>`).join("") : "Nothing logged that matches.";
       meta.textContent = `${r.lines.length}${r.lines.length >= 500 ? "+" : ""} lines, newest first · updated ${new Date().toLocaleTimeString()}. Links and passwords are hidden.`;
     } catch (err) { box.textContent = "Couldn't load the logs: " + err.message; }
   }
   document.getElementById("log-refresh").onclick = load;
-  lvl.onchange = load;
+  lvl.onchange = who.onchange = load;
   q.oninput = () => { clearTimeout(t); t = setTimeout(load, 300); };
   live.onchange = () => { clearInterval(timer); if (live.checked) timer = setInterval(load, 5000); };
   load();
