@@ -1,29 +1,86 @@
 {% extends "base.html" %}
 {% block body %}
-<h1>New mix</h1>
-<p class="mut">Give it a BBC Sounds episode. You'll check the details before anything is downloaded.</p>
-{% if error %}<div class="warn">{{ error }}</div>{% endif %}
-<form class="card" method="post" action="/new" enctype="multipart/form-data">
-  <h3>BBC Sounds page</h3>
-  {% if allow_fetch %}
-  <label class="field"><span>Episode link</span>
-    <input type="text" name="url" placeholder="https://www.bbc.co.uk/sounds/play/m0034bt8"></label>
-  <p class="mut">or upload the saved page (in Safari: File → Save As, Format: Page Source)</p>
-  {% else %}<p class="mut">Upload the saved page (in Safari: File → Save As, Format: Page Source)</p>{% endif %}
-  <input type="file" name="html" accept=".html,.htm">
-  <h3>Audio (optional)</h3>
-  <p class="mut">Leave empty to download it from BBC on the next page{% if not allow_fetch %} (needs the UK VPN){% endif %}, or upload an mp3/m4a you already have.</p>
-  <input type="file" name="audio" accept="audio/*,.m4a,.mp3">
-  <p style="margin-top:18px"><button class="primary big">Go</button></p>
-</form>
+{% if is_admin and pending_users %}<a class="card notice" href="/users">
+  <b>{{ pending_users }} user{{ '' if pending_users == 1 else 's' }} waiting for approval</b>
+  <span class="mut">{% if unconfirmed_users %}{{ unconfirmed_users }} {{ "hasn't" if unconfirmed_users == 1 else "haven't" }} confirmed their email yet. {% endif %}Review on the Users page →</span></a>{% endif %}
+<section class="card" id="episodes">
+  <div class="card-head"><div><h2>Episodes</h2><div class="mut" id="ep-meta">{{ lib|selectattr('state', 'equalto', 'split')|list|length }} split{% if allow_fetch %} · loading what's on BBC Sounds…{% endif %}</div></div>
+    <div class="row" style="gap:8px;flex-wrap:nowrap"><select id="ep-sort" class="desk" aria-label="Sort"><option value="new">Newest</option><option value="dl">Recently split</option>{% if allow_fetch %}<option value="exp">Expiring soonest</option>{% endif %}</select>
+    {% if is_admin and allow_fetch %}<button id="ep-refresh" title="Fetch the list again from BBC">Refresh</button>{% endif %}</div></div>
+  <div class="ep-tools">
+    <div class="seg desk" id="ep-tabs" role="group" aria-label="Show">
+      <button type="button" data-tab="all" class="on">All<span class="n"></span></button><button type="button" data-tab="split">Split<span class="n"></span></button>{% if allow_fetch %}<button type="button" data-tab="stream" title="On BBC Sounds, not downloaded: stream it or request it">Stream<span class="n"></span></button>{% endif %}<button type="button" data-tab="req">Requested<span class="n"></span></button>
+    </div>
+    <button type="button" class="tog desk" data-tog="fav" aria-pressed="false" title="Only your favourite shows">★ Favs</button>
+    <button type="button" class="tog desk" data-tog="liked" aria-pressed="false" title="Only mixes someone has liked">👀 Liked</button>
+    <div class="seg mob" id="ep-mob" role="group" aria-label="Show">
+      <button type="button" data-m="all" class="on">All</button><button type="button" data-m="liked">👀 Liked</button><button type="button" data-m="fav">★ Favs</button>
+    </div>
+    <select id="ep-show" aria-label="Show"><option value="">All shows</option></select>
+    <input type="text" id="ep-q" placeholder="Search show, title or artist…" aria-label="Search">
+  </div>
+  {% if is_admin %}<div class="selall desk">
+    <label><input type="checkbox" id="ep-all"> <span id="ep-all-t">Select all</span></label><span class="spacer"></span>
+    <span class="mut" id="ep-seln"></span>
+    <label class="mut" title="Split it into tracks once it's downloaded"><input type="checkbox" id="ep-process" checked> Auto process</label>
+    <button type="button" id="ep-approve" disabled>Approve</button><button type="button" id="ep-decline" disabled>Decline</button>
+    <button type="button" id="ep-hide" disabled>Hide</button><button type="button" class="primary" id="ep-queue" disabled>Queue</button>
+  </div>{% endif %}
+  <div class="ep-list" id="ep-list"></div>
+  <button type="button" id="ep-more" class="ep-more" hidden>Show more</button>
+  <div id="ep-err"></div>
+  {% if not is_admin and allow_fetch %}<div class="row ep-paste">
+    <input type="text" id="ep-url" placeholder="Not in the list? Paste a BBC Sounds episode link" style="flex:1;min-width:200px">
+    <button type="button" id="ep-url-go">Request</button></div>{% endif %}
+</section>
+<script>window.EP = { lib: {{ lib|tojson }}, favs: {{ favs|tojson }}, picker: {{ picker|tojson }}, admin: {{ is_admin|tojson }}, fetch: {{ allow_fetch|tojson }} };</script>
+<script src="{{ url_for('static', filename='eprow.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='episodes.js') }}?v=1"></script>
 
-<div class="card"><h2>Recent mixes</h2>
-<div class="jobs">
-{% for j in jobs %}
-  <a href="/job/{{ j.id }}{{ '/process' if j.process.state not in ('idle',) else '' }}">
-    <span>{{ j.mix.artist }} <span class="mut">· {{ j.mix.album }}</span></span>
-    <span class="pill {{ 'done' if j.process.state == 'done' }}">{{ {'idle':'not started','waiting':'waiting','running':'processing','done':'done','failed':'failed','cancelled':'cancelled'}[j.process.state] }}</span>
-  </a>
-{% else %}<p class="mut">None yet.</p>{% endfor %}
-</div></div>
+{% if is_admin %}
+{% if allow_fetch %}
+<section class="card" id="queue" hidden>
+  <div class="card-head"><div><h2>Queue</h2><div class="mut">Downloads run one after another, even with this page closed.</div></div>
+    <button id="q-start" title="Retry anything that failed and make sure the queue is running">Start queue</button></div>
+  <div id="q-list"></div>
+</section>
+{% endif %}
+
+<section class="card" id="import" hidden>
+  <div class="card-head"><div><h2>Old mixes</h2><div class="mut">From <code>{{ import_host }}</code>. A mix is added once its files have stopped changing for a minute.</div></div>
+    <button id="imp-check" title="Look at the folder now, and try the ones that couldn't be added again">Check again</button></div>
+  <div id="imp-list"></div>
+</section>
+
+<form class="card" id="new" method="post" action="/new" enctype="multipart/form-data">
+  <div class="card-head"><div><h2>Add unlisted</h2><div class="mut">An episode that isn't in the Episodes list. You'll check the details before anything is downloaded.</div>
+    <div class="mut">For mixes you already have as files, copy them into <code>{{ import_host }}</code> on the server.</div></div></div>
+  {% if error %}<div class="warn">{{ error }}</div><script>addEventListener("DOMContentLoaded", () => document.getElementById("new").scrollIntoView())</script>{% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  {% if allow_fetch %}
+  <label class="field"><span>BBC Sounds episode link</span>
+    <input type="text" name="url" id="url" placeholder="&lt;Paste Here&gt;"></label>
+  <p class="mut">or upload the saved page (in Safari: File → Save As, Format: Page Source)</p>
+  {% else %}<p class="mut">Upload the saved BBC Sounds page (in Safari: File → Save As, Format: Page Source)</p>{% endif %}
+  <input type="file" name="html" accept=".html,.htm">
+  <label class="field" style="margin-top:14px"><span>Audio (optional)</span></label>
+  <p class="mut" style="margin-top:-6px">Leave empty to download it from BBC on the next page, or upload an mp3/m4a you already have.</p>
+  <input type="file" name="audio" accept="audio/*,.m4a,.mp3">
+  <div class="row" style="margin-top:14px"><span class="spacer"></span>
+    <label class="mut" title="Queue it to download and split straight away, instead of opening its details first"><input type="checkbox" name="auto" value="1" checked> Auto process with defaults</label>
+    <button class="primary">Go</button></div>
+</form>
+{% endif %}
+
+
+{% if is_admin %}<dialog id="del-dlg">
+  <h2>Delete this mix?</h2>
+  <p id="del-name"></p>
+  <p class="warn">This removes its edits and downloaded audio from Mixmaster. It can't be undone.</p>
+  <label id="del-files-wrap"><input type="checkbox" id="del-files"> Also delete the saved files in <code id="del-out"></code></label>
+  <div class="row" style="margin-top:16px"><span class="spacer"></span>
+    <button id="del-cancel">Cancel</button><button class="primary danger-fill" id="del-ok">Delete</button></div>
+</dialog>
+<script src="{{ url_for('static', filename='home.js') }}?v=19"></script>
+{% endif %}
 {% endblock %}

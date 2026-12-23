@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_rows.html" import lib_row, subscribe with context %}
+{% block title %}{{ sh.name }} · Mixmaster{% endblock %}
+{% block body %}
+<p class="mut" style="margin:0 0 6px"><a href="/shows">← All shows</a></p>
+<section class="card show-head">
+  {% if sh.art %}<img src="/job/{{ sh.art }}/art.jpg" alt="" onerror="this.style.visibility='hidden'">{% endif %}
+  <div>
+    <h1 style="margin:0 0 4px">{{ sh.name }}</h1>
+    <div class="mut">{{ sh.ready }} mix{{ '' if sh.ready == 1 else 'es' }} ready{% if sh.latest %} · latest {{ sh.latest }}{% endif %}</div>
+    <div class="row" style="margin-top:12px">
+      <button class="fav{{ ' on' if fav }}" data-fav="{{ sh.name }}" title="{{ 'A favourite. Tap to remove' if fav else 'Add to favourite shows' }}">{{ '★' if fav else '☆' }}<span class="lbl">{{ ' Favourite' if fav else ' Add to favourites' }}</span></button>
+      {% if sh.brand %}<a class="btn" href="https://www.bbc.co.uk/sounds/brand/{{ sh.brand }}" target="_blank" rel="noopener noreferrer">On BBC Sounds</a>{% endif %}
+    </div>
+  </div>
+</section>
+
+{% if feed %}<section class="card" id="podcast">
+  <h2>Subscribe as a podcast</h2>
+  <p class="mut">Listen in Apple Podcasts or Overcast, and in the car with CarPlay. Subscribing also makes it one of your favourite shows, and new episodes are downloaded and split automatically as BBC puts them out, so they turn up as new episodes, with a chapter for each track. This link is yours: anyone with it can listen, and you can reset it on <a href="/account#podcasts">your listener page</a>.</p>
+  {{ subscribe(feed.show, feed.overcast.show, sh.name) }}
+</section>{% endif %}
+
+<section class="card" id="mixes">
+  <h2>Ready to listen <span class="mut">· {{ rows|length }}</span></h2>
+  <div class="lt-list auto rows" style="max-height:none">
+    {% for r in rows %}{{ lib_row(r) }}{% else %}<p class="mut" style="padding:12px">Nothing from this show yet.</p>{% endfor %}
+  </div>
+</section>
+
+{% if sh.brand and allow_fetch %}
+<section class="card" id="bbc">
+  <div class="card-head"><div><h2>More on BBC Sounds</h2><div class="mut" id="sh-meta">Loading the show's episodes…</div></div></div>
+  {% if is_admin %}<div class="selall">
+    <label><input type="checkbox" id="sh-all"> <span id="sh-all-t">Select all</span></label><span class="spacer"></span>
+    <span class="mut" id="sh-seln"></span>
+    <label class="mut" title="Split it into tracks once it's downloaded"><input type="checkbox" id="sh-process" checked> Auto process</label>
+    <button type="button" id="sh-hide" disabled>Hide</button><button type="button" class="primary" id="sh-queue" disabled>Queue</button>
+  </div>{% endif %}
+  <div class="ep-list" id="sh-list"></div>
+  <div id="sh-msg"></div>
+</section>
+<script>const SHOW = { brand: {{ sh.brand|tojson }}, name: {{ sh.name|tojson }}, admin: {{ is_admin|tojson }} };</script>
+<script src="{{ url_for('static', filename='eprow.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='show.js') }}?v=2"></script>
+{% endif %}
+<script src="{{ url_for('static', filename='subscribe.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='favs.js') }}?v=1"></script>
+<script>document.addEventListener("click", async e => {   // 👀 like: count only, never who
+  const b = e.target.closest("[data-like]"); if (!b) return;
+  const on = !b.classList.contains("on");
+  const r = await fetch("/api/like", { method: "POST", headers: { "Content-Type": "application/json",
+    "X-CSRF": document.querySelector("meta[name=csrf]").content }, body: JSON.stringify({ pid: b.dataset.like, on }) }).then(r => r.json());
+  if (r.error) return;
+  b.classList.toggle("on", on); b.querySelector("span").textContent = r.likes || "";
+  b.title = on ? "You like this. Tap to undo" : "Like this mix";
+});</script>
+{% endblock %}
