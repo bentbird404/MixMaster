@@ -1,7 +1,8 @@
 """Fill in imported Essential Mixes from CueNation's cue sheets (cuenation.com).
 
-CueNation lists every Essential Mix cue it has on one page. That page is read once a week, and one
-small cue file for each mix that needs it, a few seconds apart. A cue is only used when both the
+CueNation lists every Essential Mix cue it has on one page. That page is read once a week, and then
+the tracklist page of each mix that needs one, a few seconds apart. (Its .cue downloads are only for
+visitors clicking through on the site, so they're left alone; the page shows the same tracks and times.) A cue is only used when both the
 broadcast date and the artist match, and it fits the audio:
   - no tracklist: the cue's tracks and times are used
   - a tracklist with times missing: its own names stay, and only missing times are filled in, and
@@ -140,14 +141,29 @@ def _align(mine, theirs):
     return out
 
 
-def cue_tracks(text, total):
-    """The tracks of a cue sheet if it fits audio of this length, else None."""
-    files = importer.parse_cue(text)["files"]
-    ts = files[0]["tracks"] if len(files) == 1 else []
+def page_tracks(page):
+    """(tracks, length in seconds or None) from a cue's tracklist page."""
+    cell = lambda row, cls: next((" ".join(html.unescape(re.sub(r"<[^>]+>", "", m)).split())
+                                  for m in re.findall(rf'<td class="{cls}\b[^"]*">(.*?)</td>', row, re.S)), "")
+    out = []
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", page, re.S):
+        t, name = re.fullmatch(r"\[?(\d+(?::\d\d){1,2})\]?", cell(row, "timeindex")), cell(row, "performertitle")
+        if t and name:
+            artist, _, title = name.partition(" - ")
+            out.append(dict(artist=artist.strip() if title else "", title=(title or artist).strip(), start=importer._clock(t[1])))
+    n = re.search(r"Length:\s*(?:</b>)?\s*(\d+(?::\d\d){1,2})", page)
+    return out, importer._clock(n[1]) if n else None
+
+
+def fit(ts, length, total):
+    """The tracks if they can belong to audio of this length (without any that start after it ends), else None."""
     starts = [t["start"] for t in ts]
-    if len(ts) < 3 or None in starts or starts != sorted(starts) or not all(t["title"] for t in ts):
+    if starts != sorted(starts) or length and abs(length - total) > max(300, total * .08):
         return None
-    return ts if total * .6 <= starts[-1] < total else None
+    keep = [t for t in ts if t["start"] < total]
+    if len(keep) < 3 or len(ts) - len(keep) > (2 if length else 0) or keep[-1]["start"] < total * .6:
+        return None
+    return keep
 
 
 def fill(tracks, theirs, total):
@@ -201,8 +217,10 @@ def look_up(job):
     seen = [dict(t) for t in job["tracks"]]
     msg = "CueNation has no cue for this artist and date"
     for c in candidates(job["mix"], index())[:3]:
-        text = importer.decode(_get(f"download.php?type=cue&folder=essentialmix&filename={quote_plus(c['file'])}"))
-        theirs = cue_tracks(text, total)
+        theirs, length = page_tracks(_get(f"?page=tracklist&folder=essentialmix&filename={quote_plus(c['file'])}").decode("utf-8", "replace"))
+        if not theirs:
+            raise RuntimeError("CueNation's tracklist page couldn't be read (has it changed?)")
+        theirs = fit(theirs, length, total)
         if not theirs:
             msg = "CueNation has a cue, but it doesn't fit the length of this recording"
             continue
