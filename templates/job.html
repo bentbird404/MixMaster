@@ -53,7 +53,7 @@
 
 {% if shows %}<datalist id="shows">{% for s in shows %}<option value="{{ s }}">{% endfor %}</datalist>{% endif %}
 <dialog id="paste-dlg"><div class="card-head"><h2>Paste a tracklist</h2><button type="button" onclick="this.closest('dialog').close()">Close</button></div>
-  <p class="mut">Copy the tracklist from a page such as 1001Tracklists, or a cue sheet, and paste it here. It replaces the tracks in the editor; nothing is saved until you press Save.</p>
+  <p class="mut">Copy a 1001Tracklists page (select all works), another tracklist or a cue sheet, and paste it here. It replaces the tracks in the editor; nothing is saved until you press Save.</p>
   <textarea id="paste-text" rows="14" style="width:100%" placeholder="00:00 Artist - Title&#10;04:30 Artist - Title"></textarea>
   <div id="paste-err"></div>
   <div class="row" style="margin-top:10px"><button type="button" id="paste-find">Find it on 1001Tracklists</button><span class="spacer"></span><button type="button" class="primary" id="paste-ok">Use this</button></div></dialog>
