@@ -11,7 +11,15 @@
 <script>
 // Every POST from page scripts carries the session's CSRF token.
 (() => { const tok = document.querySelector('meta[name=csrf]').content, f = window.fetch;
-  window.fetch = (url, o = {}) => { if (o.method && o.method !== "GET") o.headers = { ...(o.headers || {}), "X-CSRF": tok }; return f(url, o); }; })();
+  window.fetch = async (url, o = {}) => {
+    if (o.method && o.method !== "GET") o.headers = { ...(o.headers || {}), "X-CSRF": tok };
+    const r = await f(url, o);
+    // An /api/ answer that isn't JSON is from something in between (a proxy, or the app restarting): say so, in JSON.
+    if (!String(url).startsWith("/api/") || r.status === 204 || (r.headers.get("Content-Type") || "").includes("json")) return r;
+    const why = r.status === 413 ? "That file is too big to send" : [502, 503, 504, 520, 521, 522, 523, 530].includes(r.status) ? "Mixmaster can't be reached. If it's restarting, try again in a minute"
+      : r.status === 524 ? "That took too long. It may still finish: reload the page in a minute" : "Unexpected answer from the server. Reload the page and try again";
+    return new Response(JSON.stringify({ error: `${why} (${r.status})` }), { status: r.ok ? 502 : r.status, headers: { "Content-Type": "application/json" } });
+  }; })();
 </script>
 </head><body>
 <div class="top"><header><a class="brand" href="/">Mix<span>master</span></a>

@@ -15,23 +15,25 @@ LOG = logging.getLogger("mixmaster")
 UA = "Mixmaster/1.0 (self-hosted mix library)"
 GAP = 1.5            # seconds between requests (MusicBrainz allows one a second)
 FILLER = {"the", "a", "an", "and", "dj", "vs", "with", "feat", "ft", "mixed", "by", "cd", "disc", "disk", "mix", "compiled", "various", "artists", "va", "unknown"}
-_lock = threading.Lock()
+SEARCHES = {}        # job id: {running, message or error}, for searches started from a mix's page
+_lock = threading.Lock()       # one change to artwork at a time
+_turn = threading.Lock()       # one request at a time gets its turn
 _last = [0.0]
 _pause = [0.0]       # after a failure, wait until then
 
 
 def _get(url):
-    wait = _last[0] + GAP - time.time()
-    if wait > 0:
-        time.sleep(wait)
+    with _turn:
+        wait = _last[0] + GAP - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _last[0] = time.time()
     try:
         return bbcparse.http_get(url, tries=2, log=LOG.info, ua=UA)
     except urllib.error.HTTPError as e:
         if e.code in (400, 404):      # no such cover
             return b""
         raise
-    finally:
-        _last[0] = time.time()
 
 
 def _json(url):
@@ -147,23 +149,34 @@ def _apply(job):
                 splitter.set_cover(os.path.join(d, n), art)
 
 
+def _apply_later(job):
+    """Update the saved files in the background: a long mix has many, and they can be on a slow disk."""
+    def run():
+        with _lock:
+            try:
+                _apply(job)
+            except Exception as e:
+                LOG.warning("artwork: couldn't update the saved files of %s: %s", job["id"], e)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def look_up(job):
     """Find art for one mix. Returns a sentence saying what happened. Raises if a site can't be reached."""
-    with _lock:
-        if not missing(job):
-            return "This mix already has artwork"
-        m, tmp = dict(job["mix"]), os.path.join(jobs.wdir(job["id"]), "art.tmp")
-        down = None
-        for source in _sources(m):
-            data = None
-            try:
-                for url, where in source(m):
-                    data = _picture(url, tmp)
-                    if data:
-                        break
-            except Exception as e:      # the next source may still have it
-                down = e
-            if data:
+    if not missing(job):
+        return "This mix already has artwork"
+    m, tmp = dict(job["mix"]), os.path.join(jobs.wdir(job["id"]), f"art.{threading.get_ident()}.tmp")
+    down = None
+    for source in _sources(m):
+        data = None
+        try:
+            for url, where in source(m):
+                data = _picture(url, tmp)
+                if data:
+                    break
+        except Exception as e:      # the next source may still have it
+            down = e
+        if data:
+            with _lock:
                 if jobs.art_path(job) or job["id"] not in jobs.JOBS or job["process"]["state"] in ("waiting", "running"):
                     return "The mix changed in the meantime, so nothing was added"
                 for n in ("cover.orig.jpg", "cover.jpg"):
@@ -171,15 +184,32 @@ def look_up(job):
                         f.write(data)
                 job["art"].update(state="ready", custom=False, found=where, looked=time.time())
                 jobs.save(job)
-                _apply(job)
-                LOG.info("artwork: %s · %s: from %s", m["artist"], m["album"], where)
-                return f"Found on {where}"
-        if down:
-            raise down
-        job["art"]["looked"] = time.time()
-        jobs.save(job)
-        LOG.info("artwork: %s · %s: none found", m["artist"], m["album"])
-        return "No artwork found for this artist and title"
+            _apply_later(job)
+            LOG.info("artwork: %s · %s: from %s", m["artist"], m["album"], where)
+            return f"Found on {where}"
+    if down:
+        raise down
+    job["art"]["looked"] = time.time()
+    jobs.save(job)
+    LOG.info("artwork: %s · %s: none found", m["artist"], m["album"])
+    return "No artwork found for this artist and title"
+
+
+def search(job):
+    """Look for one mix's art in the background, for its page, which asks how it's going (SEARCHES).
+    It can take minutes when a site is slow: longer than a web request may last behind a proxy."""
+    jid = job["id"]
+    if SEARCHES.get(jid, {}).get("running"):
+        return
+    SEARCHES[jid] = dict(running=True)
+
+    def run():
+        try:
+            SEARCHES[jid] = dict(running=False, message=look_up(job))
+        except Exception as e:
+            LOG.warning("artwork: %s: %s", jid, e)
+            SEARCHES[jid] = dict(running=False, error=f"Couldn't look for artwork: {e}")
+    threading.Thread(target=run, daemon=True).start()
 
 
 def remove(job):
@@ -192,23 +222,16 @@ def remove(job):
         job["art"].pop("found", None)
         job["art"].update(state="none", custom=False, looked=time.time())
         jobs.save(job)
-        _apply(job)
+    _apply_later(job)
 
 
 def chosen(job, path):
-    """Use the image at path, picked by hand. Files already saved are updated in the background. False if it can't be read."""
+    """Use the image at path, picked by hand. False if it can't be read."""
     data = importer._art_bytes(path, path)
     if not data:
         return False
     jobs.set_art(job, data)
-
-    def run():
-        with _lock:
-            try:
-                _apply(job)
-            except Exception as e:
-                LOG.warning("artwork: couldn't update the saved files of %s: %s", job["id"], e)
-    threading.Thread(target=run, daemon=True).start()
+    _apply_later(job)
     return True
 
 

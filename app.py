@@ -2,6 +2,7 @@
 import io, logging, os, re, sys, time, zipfile
 
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
+from werkzeug.exceptions import HTTPException
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
@@ -83,6 +84,20 @@ def _view(job):
     d["outdir_host"] = settings.host_path(job["process"].get("outdir"))
     d["now"] = __import__("time").time()
     return d
+
+
+@app.errorhandler(Exception)
+def _api_error(e):
+    """Page scripts expect JSON, also when something goes wrong."""
+    http = isinstance(e, HTTPException)
+    if not request.path.startswith("/api/"):
+        if http:
+            return e
+        raise e
+    if http:
+        return jsonify(error={404: "Not found: it may have been deleted", 413: "That file is too big"}.get(e.code, e.description)), e.code
+    LOG.exception("%s %s failed", request.method, request.path)
+    return jsonify(error=f"Something went wrong in Mixmaster: {type(e).__name__}: {e}"), 500
 
 
 # ---------- pages ----------
@@ -835,15 +850,13 @@ def api_art(jid):
     return jsonify(_view(job))
 
 
-@app.post("/api/job/<jid>/art/find")
+@app.route("/api/job/<jid>/art/find", methods=["GET", "POST"])
 def api_art_find(jid):
+    """POST starts looking; GET says how it's going."""
     job = _job(jid)
-    try:
-        msg = artwork.look_up(job)
-    except Exception as e:
-        LOG.warning("artwork: %s", e)
-        return jsonify(error=f"Couldn't look for artwork: {e}"), 502
-    return jsonify(dict(_view(job), message=msg))
+    if request.method == "POST":
+        artwork.search(job)
+    return jsonify(dict(_view(job), search=artwork.SEARCHES.get(jid) or dict(running=False)))
 
 
 @app.post("/api/job/<jid>/art/remove")

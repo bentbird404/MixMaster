@@ -12,7 +12,7 @@ function parseTime(v) {           // "m:ss", "h:mm:ss" (minutes may run past 60)
 async function api(path, body, isForm) {
   const r = await fetch(`/api/job/${JOB_ID}${path}`, { method: body === undefined ? "GET" : "POST",
     headers: isForm ? {} : { "Content-Type": "application/json" }, body: isForm ? body : body === undefined ? undefined : JSON.stringify(body) });
-  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j;
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText || `Error ${r.status}`); return j;
 }
 
 let job = null, clockSkew = 0;
@@ -51,7 +51,14 @@ function renderMix() {
       : IMPORTED && !job.has_art ? `<p class="mut" id="art-msg">${job.art.looked ? "No artwork found" : "No artwork yet"}</p><button type="button" id="art-find">Find artwork</button>` : "";
     const artAct = (id, path) => { if ($(id)) $(id).onclick = async e => {
       e.target.disabled = true;
-      try { job = await api(path, {}); st.artVer++; renderMix(); if (job.message && $("#art-msg")) $("#art-msg").textContent = job.message; }
+      try {
+        let d = await api(path, {});
+        if (d.search) $("#art-msg").textContent = "Looking…";
+        while (d.search?.running) { await new Promise(r => setTimeout(r, 2000)); d = await api(path); }
+        if (d.search?.error) throw new Error(d.search.error);
+        job = d; st.artVer++; if (st.mixEdit) return;
+        renderMix(); if (job.search?.message && $("#art-msg")) $("#art-msg").textContent = job.search.message;
+      }
       catch (err) { e.target.disabled = false; $("#mix-warn").innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
     }; };
     if (IMPORTED) {
