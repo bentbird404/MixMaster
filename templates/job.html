@@ -3,9 +3,11 @@
 {% block body %}
 <div class="row"><div>
 <h1 id="hdr-artist">{{ job.mix.artist }}</h1>
-<div class="mut"><span id="hdr-album">{{ job.mix.album }}</span> · <a href="{{ job.source.page_url }}" target="_blank" rel="noopener">BBC page</a></div>
+<div class="mut"><span id="hdr-album">{{ job.mix.album }}</span>{% if job.source.page_url %} · <a href="{{ job.source.page_url }}" target="_blank" rel="noopener">BBC page</a>{% endif %}</div>
 </div><span class="spacer"></span>
 {% if job.audio.state == 'ready' %}<a class="btn" href="/job/{{ job.id }}/listen" title="The player everyone sees">Simple mode</a>{% endif %}</div>
+
+{% if job.import and job.process.state != 'done' and job.import.review %}<div class="warn"><b>To finish this mix:</b><ul style="margin:6px 0 6px 20px;padding:0">{% for r in job.import.review %}<li>{{ r }}</li>{% endfor %}</ul>Then press Go at the bottom to split it and add it to everyone's list.</div>{% endif %}
 
 <!-- 1. Mix information -->
 <section class="card" id="mix">
@@ -49,11 +51,12 @@
     <button class="primary big" id="go">Go</button></div>
 </section>
 
+{% if shows %}<datalist id="shows">{% for s in shows %}<option value="{{ s }}">{% endfor %}</datalist>{% endif %}
 <dialog id="cue-dlg"><div class="card-head"><h2>Cue file</h2>
   <div class="row"><a class="btn" id="cue-dl">Download</a><button onclick="this.closest('dialog').close()">Close</button></div></div>
   <pre class="cue" id="cue-text"></pre></dialog>
 
 <script>const JOB_ID = {{ job.id|tojson }}, CAN_LIKE = {{ 'true' if job.process.state == 'done' else 'false' }},
-  PID_KEY = {{ pid_key|tojson }}, LIKED_TRACKS = new Set({{ liked_tracks|tojson }});</script>
-<script src="{{ url_for('static', filename='job.js') }}?v=5"></script>
+  IMPORTED = {{ (job.import is defined)|tojson }}, PID_KEY = {{ pid_key|tojson }}, LIKED_TRACKS = new Set({{ liked_tracks|tojson }});</script>
+<script src="{{ url_for('static', filename='job.js') }}?v=6"></script>
 {% endblock %}

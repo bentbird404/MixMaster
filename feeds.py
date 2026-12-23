@@ -215,11 +215,13 @@ def ensure(lst):
 
 def episode_title(job):
     m = job["mix"]
-    return (m.get("artist") or show_of(job) or "Mix") + (f" ({m['date']})" if m.get("date") else "")
+    return (jobs.episode_name(job) or show_of(job) or "Mix") + (f" ({m['date']})" if m.get("date") else "")
 
 
 def _pubdate(job):
     d = job["mix"].get("date") or ""
+    if len(d) == 4:   # only the year is known (mix CDs): don't date it the day it was imported
+        d += "-01-01"
     try:
         dt = datetime.strptime(d, "%Y-%m-%d").replace(hour=12, tzinfo=timezone.utc)
     except ValueError:

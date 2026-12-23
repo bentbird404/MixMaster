@@ -66,6 +66,21 @@ name) and how often to check: once a day, or every 2 to 12 hours from a start ti
 `TZ`). New episodes of those shows are queued and split, 2 minutes apart, and the admin gets
 an email.
 
+**Adding old mixes** (importer.py): copy mixes you already have into `MIXES_DIR/import`. Each
+folder, or loose audio file with its sidecar files under the same name, is one mix. It's added a
+minute after its files stop changing.
+- `import/<Show>/<mix>`: a folder of mixes is a show or series, and its mixes are the episodes.
+  Mixes outside a show folder go to a show named in the file or folder name, else to *Mix CDs*.
+- Dated mixes are named `Show (YYYY-MM-DD)` like BBC ones; undated ones keep their title.
+- With a `.cue`, or a text tracklist (`.txt`, `.nfo`, `.rtf`) with a time on every track: split
+  straight away. Without times, or if something's unclear, it waits under **Old mixes** on the
+  home page: press ⏱ on each track as it starts and the untimed ones around it even out, then Go.
+- Already split: the tracks are joined for playback, and the split files are used as they are.
+- mp3 and AAC aren't re-encoded; other formats become 320k mp3. The cover is an image in the
+  folder, or the one embedded in the audio.
+- Originals are moved to `import/imported`, unchanged. Delete them when you're happy.
+- Imported mixes aren't posted to Telegram.
+
 ## Requirements
 - A Linux server with Docker and the Compose plugin (v2.24+)
 - A VPN account gluetun supports, with UK servers (WireGuard is easiest)

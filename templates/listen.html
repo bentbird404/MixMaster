@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Listen · {{ job.mix.artist }} · Mixmaster{% endblock %}
 {% block body %}
-<div class="row"><div><h1>{{ job.mix.artist }}</h1><div class="mut">{% if is_admin %}{{ job.mix.album }} · {% endif %}{{ job|edition }}{% if show %} · <a href="/shows/{{ show_slug }}#podcast" title="More from this show, and its podcast feed">{{ show }}</a>{% endif %}</div></div>
+<div class="row"><div><h1>{{ job.mix.artist }}</h1><div class="mut">{% if is_admin or job.import %}{{ job.mix.album }} · {% endif %}{{ job|edition }}{% if show %} · <a href="/shows/{{ show_slug }}#podcast" title="More from this show, and its podcast feed">{{ show }}</a>{% endif %}</div></div>
   {% if is_admin %}<span class="spacer"></span><a class="btn" href="/job/{{ job.id }}" title="Edit tags, art and tracks">Advanced mode</a>{% endif %}</div>
 
 <section class="card np">

@@ -5,7 +5,7 @@ from flask import Flask, Response, abort, g, jsonify, redirect, render_template,
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
-import applog, auth, auto, bbcparse, catalog, feeds, jobs, mailer, requests_store, settings, stream, telegram, version
+import applog, auth, auto, bbcparse, catalog, feeds, importer, jobs, mailer, requests_store, settings, stream, telegram, version
 
 applog.install()
 LOG = logging.getLogger("mixmaster")
@@ -15,7 +15,8 @@ ALLOW_FETCH = os.environ.get("MIXMASTER_ALLOW_FETCH", "1") == "1"
 app = Flask(__name__)
 app.jinja_env.filters["hostpath"] = settings.host_path
 app.jinja_env.filters["datetime"] = lambda ts: auto.datetime.fromtimestamp(ts, auto._tz()).strftime("%a %d %b, %H:%M")
-app.jinja_env.filters["edition"] = lambda j: "Modified" if jobs.modified(j) else "Original"
+app.jinja_env.filters["edition"] = lambda j: ("Imported" if j.get("import") else
+                                              "Modified" if jobs.modified(j) else "Original")
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB uploads
 jobs.load_all()
 jobs.start_queue()
@@ -40,11 +41,12 @@ def _done_pids():
     return [j["source"].get("episode_pid") or j["id"] for j in jobs.library() if j["process"]["state"] == "done"]
 
 
-jobs.ON_PROCESS_DONE.append(lambda job: telegram.post_new(job, *_tg_parts(job)))
+jobs.ON_PROCESS_DONE.append(lambda job: job.get("import") or telegram.post_new(job, *_tg_parts(job)))   # not old mixes from the drop folder
 jobs.ON_PROCESS_DONE.append(lambda job: feeds._load() and feeds.ensure([job]))   # chapters for podcast feeds
 telegram.seed(_done_pids())   # set up from .env: only mixes finished from now on are posted
 auto.start()
 version.start()
+importer.start()
 
 MIX_FIELDS = ("album", "artist", "year", "genre", "comments")
 
@@ -57,7 +59,7 @@ def _view(job):
     """Job JSON for the browser, plus computed fields."""
     if not auth.is_admin():   # viewers get what the listen page needs
         return dict(id=job["id"], mix=job["mix"], tracks=job["tracks"], duration=jobs.duration(job),
-                    edition="Modified" if jobs.modified(job) else "Original")
+                    edition=app.jinja_env.filters["edition"](job))
     d = dict(job)
     d["duration"] = jobs.duration(job)
     d["cue"] = jobs.cue_text(job)
@@ -83,9 +85,11 @@ def _lib_rows(lib):
         # what the cue says (with any edits): album as the title, minus the "(date)" shown on its own line
         show = re.sub(r"\s*\(\d{4}-\d\d-\d\d\)$", "", m.get("album") or "") or m.get("brand")
         bbc_show = m.get("brand") or show or ""
-        pid = j["source"].get("episode_pid") or ""
+        if j.get("import"):
+            show = bbc_show
+        pid = j["source"].get("episode_pid") or j["id"]
         who = liked.get(pid, [])
-        rows.append(dict(j=j, show=show or "Episode", artist=m.get("artist") or "", bbc_show=bbc_show,
+        rows.append(dict(j=j, show=show or "Episode", artist=jobs.episode_name(j), bbc_show=bbc_show,
                          date=m.get("date") or "", requested=j["source"].get("episode_pid") in asked,
                          fav=bbc_show in favs, pid=pid, likes=len(who), liked=me in who))
     return rows
@@ -101,7 +105,7 @@ def _lib_json(rows):
             "downloading" if a == "downloading" else "downloaded" if a == "ready" else "notdl"
         out.append(dict(id=j["id"], pid=r["pid"], show=r["show"], bbc_show=r["bbc_show"], title=r["artist"],
                         rel=r["date"], dl=j["process"].get("finished") or j["audio"].get("finished") or j["created"],
-                        state=state, audio=a == "ready", requested=r["requested"], likes=r["likes"], liked=r["liked"],
+                        state=state, todo=bool(j.get("import")) and p != "done", audio=a == "ready", requested=r["requested"], likes=r["likes"], liked=r["liked"],
                         edition=app.jinja_env.filters["edition"](j), progress=j["audio"].get("progress") or 0,
                         out=(settings.host_path(j["process"].get("outdir")) or "") if auth.is_admin() else "",
                         album=j["mix"].get("album", "") if auth.is_admin() else ""))
@@ -122,7 +126,7 @@ def api_lib_rows():
 @app.get("/")
 def index(error=None, status=200):
     return render_template("index.html", lib=_lib_json(_lib_rows(_my_lib())), favs=auth.favourites(),
-                           picker=catalog.shows(), allow_fetch=ALLOW_FETCH, error=error,
+                           picker=catalog.shows(), allow_fetch=ALLOW_FETCH, error=error, import_host=settings.host_path(importer.ROOT),
                            me=g.get("user") or ""), status
 
 
@@ -179,6 +183,7 @@ def job_page(jid):
     job = _job(jid)
     mine = [t["key"] for t in auth.liked_tracks() if t["job"] == job["id"]]
     return render_template("job.html", job=job, settings=settings.get(), liked_tracks=mine,
+                           shows=_all_show_names(jobs.library()) if job.get("import") else [],
                            pid_key=job["source"].get("episode_pid") or job["id"])
 
 
@@ -187,7 +192,7 @@ def listen_page(jid):
     job = _job(jid)
     if job["audio"]["state"] != "ready":
         return redirect(url_for("job_page", jid=jid))
-    pid = job["source"].get("episode_pid") or ""
+    pid = job["source"].get("episode_pid") or job["id"]
     who = auth.likes().get(pid, [])
     mine = [t["key"] for t in auth.liked_tracks() if t["job"] == job["id"]]
     show = feeds.show_of(job)
@@ -203,7 +208,7 @@ def process_page(jid):
 @app.get("/about")
 def about():
     return render_template("about.html", save_host=settings.save_root()[1],
-                           work_host=settings.host_path(jobs.WORK))
+                           work_host=settings.host_path(jobs.WORK), import_host=settings.host_path(importer.ROOT))
 
 
 @app.route("/settings", methods=["GET", "POST"])
@@ -419,7 +424,7 @@ def api_track_like():
 def api_like():
     b = request.get_json(force=True)
     pid = str(b.get("pid") or "")
-    j = jobs.find_by_pid(pid) if bbcparse.PID_RE.fullmatch(pid) else None
+    j = jobs.find_by_pid(pid)
     if not j or (not auth.is_admin() and j["process"]["state"] != "done"):
         return jsonify(error="No such episode"), 404
     return jsonify(likes=auth.set_like(pid, bool(b.get("on"))), liked=bool(b.get("on")))
@@ -759,6 +764,14 @@ def api_mix(jid):
     for k in MIX_FIELDS:
         if k in body:
             job["mix"][k] = str(body[k]).strip()
+    if job.get("import"):   # no BBC page to say which show and date it is: they follow the edits
+        m = job["mix"]
+        if "brand" in body:
+            m["brand"] = str(body["brand"]).strip()
+        d = re.search(r"\((\d{4}-\d\d-\d\d)\)$", m["album"])
+        m["date"] = d.group(1) if d else m["year"]
+        if d:
+            m["year"] = d.group(1)[:4]
     jobs.save(job)
     return jsonify(_view(job))
 
@@ -790,6 +803,12 @@ def api_art(jid):
     return jsonify(_view(job))
 
 
+def _start(v):
+    """Whole seconds, except times from an imported cue or track files, which are finer."""
+    s = round(max(0.0, float(v)), 3)
+    return int(s) if s == int(s) else s
+
+
 @app.post("/api/job/<jid>/tracks")
 def api_tracks(jid):
     job = _job(jid)
@@ -797,7 +816,7 @@ def api_tracks(jid):
     for t in request.get_json(force=True).get("tracks", []):
         tracks.append(dict(artist=str(t.get("artist", "")).strip(),
                            title=str(t.get("title", "")).strip(),
-                           start=max(0, int(float(t.get("start", 0)))),
+                           start=_start(t.get("start", 0)),
                            **({"est": True} if t.get("est") is True else {})))
     job["tracks"] = tracks
     jobs.save(job)
@@ -960,6 +979,18 @@ def settings_shows():
 def api_latest_hide():
     b = request.get_json(force=True)
     catalog.set_hidden(b.get("pids") or [], bool(b.get("hide")))
+    return jsonify(ok=True)
+
+
+@app.get("/api/import")
+def api_import():
+    """The drop folder for old mixes: what's in it, and imported mixes that need finishing."""
+    return jsonify(importer.view())
+
+
+@app.post("/api/import/check")
+def api_import_check():
+    importer.check_now()
     return jsonify(ok=True)
 
 
