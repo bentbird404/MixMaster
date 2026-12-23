@@ -43,9 +43,12 @@ async function loadImport() {
   const row = (name, note, cls, link) => `<div class="q-row"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(name)}<br><span class="${cls}">${note}</span></span>${link || ""}</div>`;
   box.hidden = !(d.items.length || d.todo.length || d.error);
   const html = (d.error ? `<div class="warn">${esc(d.error)}</div>` : "")
-    + (d.todo.length ? `<h3>To finish (${d.todo.length})</h3>` + d.todo.map(t => row(t.name, [...(t.error ? [`Splitting failed: ${t.error}`] : []), ...t.review].map(esc).join("<br>") || "Not split yet", "mut", `<a class="icon btn" href="/job/${esc(t.id)}">Open</a>`)).join("") : "")
+    + (d.todo.length ? `<div class="row"><h3>To finish (${d.todo.length})</h3><span class="spacer"></span>${d.todo.some(t => t.ready) ? `<button id="imp-split" title="Split every mix here that only needs its CueNation times checked">Split the ${d.todo.filter(t => t.ready).length} filled in from CueNation</button>` : ""}</div>` + d.todo.map(t => row(t.name, [...(t.error ? [`Splitting failed: ${t.error}`] : []), ...t.review].map(esc).join("<br>") || "Not split yet", "mut", `<a class="icon btn" href="/job/${esc(t.id)}">Open</a>`)).join("") : "")
     + (d.items.length ? `<h3>In the folder (${d.items.length})</h3>` + d.items.map(i => row(i.name, esc(i.detail), i.state === "held" ? "err" : "mut")).join("") : "");
-  if (box.dataset.h !== html) { if (box.dataset.h !== undefined) reload(); box.dataset.h = html; $("#imp-list").innerHTML = html; }
+  if (box.dataset.h !== html) { if (box.dataset.h !== undefined) reload(); box.dataset.h = html; $("#imp-list").innerHTML = html;
+    const b = $("#imp-split"); if (b) b.onclick = async () => {
+      if (!confirm("Split them all without checking the times? They're from another recording, so cuts could be off by the same amount through a whole mix.")) return;
+      b.disabled = true; await post("/api/import/split").catch(e => alert(e.message)); loadImport(); }; }
 }
 if ($("#import")) {
   loadImport(); setInterval(loadImport, 5000);

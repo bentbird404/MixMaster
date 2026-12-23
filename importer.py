@@ -43,6 +43,10 @@ _probes = {}    # (path, size, mtime) -> probe()
 _wake = threading.Event()
 
 
+NO_LIST = "There's no tracklist"      # review notes that cuenation.py can clear
+SPACED = "spaced evenly"
+
+
 class Hold(Exception):
     """This can't be imported as it is. The message says why."""
 
@@ -66,7 +70,10 @@ def _natural(s):
 
 
 def read_text(path):
-    data = open(path, "rb").read(512 * 1024)
+    return decode(open(path, "rb").read(512 * 1024))
+
+
+def decode(data):
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         t = data.decode("utf-16", "replace")
     else:
@@ -198,6 +205,31 @@ def _split_name(s):
 def _clock(t):
     n = [int(x) for x in t.split(":")]
     return n[0] * 3600 + n[1] * 60 + n[2] if len(n) == 3 else n[0] * 60 + n[1]
+
+
+def pasted(text, duration):
+    """Tracks from a pasted cue sheet or tracklist, untimed ones spaced evenly."""
+    ts = [t for f in parse_cue(text)["files"] for t in f["tracks"]] if re.search(r"^\s*INDEX 0?1 ", text, re.M | re.I) else []
+    if not ts:
+        # copied from a web page, the number or the time can be on a line of its own above the track
+        out, lead = [], ""
+        for line in text.splitlines():
+            line = line.strip()
+            if re.fullmatch(r"\W*(\d{1,3}|(\d{1,3}:)?\d{1,3}:\d\d)\W*", line):
+                lead = (lead + " " + line).strip()
+            elif line:
+                own = SEP.search(line) and lead and not LEAD.match(line)
+                out.append(f"{lead} {line}" if own else line)
+                lead = "" if own else lead
+        ts, _ = parse_tracklist("\n".join(out), duration)
+    if not ts:
+        return []
+    if ts[0]["start"] is None:
+        ts[0]["start"] = 0
+    for t, (s, _) in zip(ts, bbcparse.spread([None if t["start"] is None else int(t["start"]) for t in ts], duration)):
+        if t["start"] is None:
+            t.update(start=s, est=True)
+    return ts
 
 
 def parse_tracklist(text, duration=0):
@@ -675,14 +707,14 @@ def _plan_one(item, audio, info, cues, texts):
     mix, notes = describe(used, _album_tags(info, src if src is not parts else audio), _names(item, src if len(src) == 1 else audio), head, item["show"])
     review += notes
     if not tracks:
-        review.append("There's no tracklist: add the tracks and their start times")
+        review.append(f"{NO_LIST}: add the tracks and their start times")
         tracks = [dict(artist=mix["artist"], title=mix["album"], start=0)]
     unknown = sum(t["start"] is None for t in tracks[1:])
     known = [t["start"] for t in tracks if t["start"] is not None]
     if known != sorted(known):
         review.append("Some start times go backwards: check them")
     elif unknown:
-        review.append(f"{'None of the' if unknown == len(tracks) - 1 else f'{unknown} of the {len(tracks)}'} tracks have a start time in the tracklist, so they're spaced evenly: "
+        review.append(f"{'None of the' if unknown == len(tracks) - 1 else f'{unknown} of the {len(tracks)}'} tracks have a start time in the tracklist, so they're {SPACED}: "
                       "play the mix and press ⏱ on each track as it starts")
     if tracks[0]["start"] is None:
         tracks[0]["start"] = 0
@@ -959,6 +991,7 @@ def check_now():
 def view():
     """For the home page: what's in the drop folder, and imported mixes that need finishing."""
     todo = [dict(id=j["id"], name=f"{j['mix']['artist']} · {j['mix']['album']}", review=j["import"]["review"],
+                 ready=bool(j["import"].get("ready")),
                  error=j["process"].get("error") if j["process"]["state"] == "failed" else None)
             for j in sorted(jobs.JOBS.values(), key=lambda j: j["created"])
             if j.get("import") and not j["import"].get("pending") and j["process"]["state"] in ("idle", "failed", "cancelled")]

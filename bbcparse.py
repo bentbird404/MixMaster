@@ -193,14 +193,14 @@ def from_cue(mix, cue_text):
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
 
-def http_get(url, timeout=30, tries=6, log=print):
+def http_get(url, timeout=30, tries=6, log=print, ua=None):
     """GET with retry + exponential backoff (2,4,8,16,32s): the VPN can drop for ~30s
     while the watchdog switches servers. 4xx other than 403/429 fails at once."""
     import time, urllib.request, urllib.error
     delay = 2
     for attempt in range(1, tries + 1):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            req = urllib.request.Request(url, headers={"User-Agent": ua or UA})
             return urllib.request.urlopen(req, timeout=timeout).read()
         except urllib.error.HTTPError as e:
             if e.code < 500 and e.code not in (403, 429) or attempt == tries:

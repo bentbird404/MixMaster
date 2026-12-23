@@ -87,7 +87,7 @@ function renderTracks() {
   const editing = st.trkEdit, rows = editing ? st.draft : job.tracks;
   $("#trk-count").textContent = `· ${rows.length} · mix length ${fmt(job.duration || 0)}`;
   $("#trk-btns").innerHTML = editing
-    ? `<button id="trk-add">+ Add track</button><button id="trk-revert" class="danger">Revert to original</button><button id="trk-cancel">Cancel</button><button id="trk-save" class="primary">Save</button>`
+    ? `<button id="trk-paste">Paste tracklist</button><button id="trk-add">+ Add track</button><button id="trk-revert" class="danger">Revert to original</button><button id="trk-cancel">Cancel</button><button id="trk-save" class="primary">Save</button>`
     : `<button id="trk-edit">Edit</button>`;
   const withLen = editing ? rows.map((t, i) => ({ ...t, length: t.start === null ? NaN : ((i + 1 < rows.length ? rows[i + 1].start : job.duration) - t.start) }))
                           : rowsWithLengths(rows);
@@ -121,6 +121,7 @@ function renderTracks() {
   if (!editing) {
     $("#trk-edit").onclick = () => { st.trkEdit = true; st.warned = false; st.draft = job.tracks.map(t => ({ ...t })); $("#trk-warn").innerHTML = ""; renderTracks(); };
   } else {
+    $("#trk-paste").onclick = () => { $("#paste-err").innerHTML = ""; $("#paste-dlg").showModal(); };
     $("#trk-add").onclick = () => { st.draft.push(blank(st.draft.length)); changed(); };
     $("#trk-cancel").onclick = () => { st.trkEdit = false; $("#trk-warn").innerHTML = ""; renderTracks(); };
     $("#trk-revert").onclick = async () => {
@@ -193,6 +194,24 @@ async function saveTracks() {
   job = await api("/tracks", { tracks: d.map(({ artist, title, start, est }) => ({ artist, title, start, est })) });
   st.trkEdit = false; st.warned = false; $("#trk-warn").innerHTML = ""; renderTracks(); renderCue();
 }
+
+$("#paste-find").onclick = () => {
+  const q = `site:1001tracklists.com ${job.mix.artist} ${job.mix.album.replace(/[()]/g, "")}`;
+  window.open("https://duckduckgo.com/?q=" + encodeURIComponent(q), "_blank", "noopener");
+};
+$("#paste-ok").onclick = async () => {
+  try {
+    const { tracks } = await api("/tracks/parse", { text: $("#paste-text").value });
+    st.draft = tracks; $("#paste-dlg").close(); $("#paste-text").value = ""; changed();
+  } catch (e) { $("#paste-err").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+};
+if ($("#cn-go")) $("#cn-go").onclick = async e => {
+  if (st.trkEdit) { $("#cn-msg").textContent = "Save or cancel your track edits first."; return; }
+  e.target.disabled = true; $("#cn-msg").textContent = "Looking…";
+  try { const d = await api("/cuenation", {}); job = d; $("#cn-msg").textContent = d.message; if (!d.wants) e.target.hidden = true; renderTracks(); renderCue(); }
+  catch (err) { $("#cn-msg").textContent = err.message; }
+  e.target.disabled = false;
+};
 
 // ---------- preview player ----------
 function audioEl() { return $("#player audio"); }
