@@ -80,6 +80,12 @@ minute after its files stop changing.
   folder, or the one embedded in the audio.
 - Originals are moved to `import/imported`, unchanged. Delete them when you're happy.
 - Imported mixes aren't posted to Telegram.
+- **Essential Mixes with no tracklist or no times** are looked up on
+  [CueNation](https://cuenation.com/?page=cues&folder=essentialmix) by date and artist (cuenation.py):
+  its list once a week, and one cue per mix. Times you already have never change. They stay under
+  *To finish* so you can check they line up, with a button to split all of them at once.
+- **Paste tracklist** in the track editor takes text copied from any page, such as
+  1001Tracklists. That site isn't read automatically: it has no public API.
 
 ## Requirements
 - A Linux server with Docker and the Compose plugin (v2.24+)

@@ -5,7 +5,7 @@ from flask import Flask, Response, abort, g, jsonify, redirect, render_template,
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
-import applog, auth, auto, bbcparse, catalog, feeds, importer, jobs, mailer, requests_store, settings, stream, telegram, version
+import applog, auth, auto, bbcparse, catalog, cuenation, feeds, importer, jobs, mailer, requests_store, settings, stream, telegram, version
 
 applog.install()
 LOG = logging.getLogger("mixmaster")
@@ -61,6 +61,7 @@ telegram.seed(_done_pids())   # set up from .env: only mixes finished from now o
 auto.start()
 version.start()
 importer.start()
+cuenation.start()
 
 MIX_FIELDS = ("album", "artist", "year", "genre", "comments")
 
@@ -197,6 +198,7 @@ def job_page(jid):
     job = _job(jid)
     mine = [t["key"] for t in auth.liked_tracks() if t["job"] == job["id"]]
     return render_template("job.html", job=job, settings=settings.get(), liked_tracks=mine,
+                           lookup=cuenation.wants(job),
                            shows=_all_show_names(jobs.library()) if job.get("import") else [],
                            pid_key=job["source"].get("episode_pid") or job["id"])
 
@@ -799,6 +801,8 @@ def api_mix(jid):
         m["date"] = d.group(1) if d else m["year"]
         if d:
             m["year"] = d.group(1)[:4]
+        if (job["import"].get("cuenation") or {}).get("state") == "none":
+            del job["import"]["cuenation"]   # look it up again with the new details
     jobs.save(job)
     return jsonify(_view(job))
 
@@ -848,6 +852,41 @@ def api_tracks(jid):
     job["tracks"] = tracks
     jobs.save(job)
     return jsonify(_view(job))
+
+
+@app.post("/api/job/<jid>/tracks/parse")
+def api_tracks_parse(jid):
+    """A pasted tracklist or cue sheet as tracks, for the editor. Nothing is saved."""
+    job = _job(jid)
+    ts = importer.pasted(str(request.get_json(force=True).get("text") or "")[:200000], jobs.duration(job) or 0)
+    if not ts:
+        return jsonify(error="I couldn't find a tracklist in that. It needs one track per line, like: 12:30 Artist - Title"), 400
+    return jsonify(tracks=ts)
+
+
+@app.post("/api/job/<jid>/cuenation")
+def api_cuenation(jid):
+    job = _job(jid)
+    try:
+        msg = cuenation.look_up(job)
+    except Exception as e:
+        LOG.warning("cuenation: %s", e)
+        return jsonify(error=f"Couldn't reach CueNation: {e}"), 502
+    return jsonify(dict(_view(job), message=msg, wants=cuenation.wants(job)))
+
+
+@app.post("/api/import/split")
+def api_import_split():
+    """Split every mix whose times were filled in and that needs nothing else. One at a time, in the background."""
+    n = 0
+    for j in list(jobs.JOBS.values()):
+        im = j.get("import")
+        if im and im.get("ready") and not im.get("pending") and j["process"]["state"] == "idle":
+            im["pending"] = True
+            jobs.save(j)
+            n += 1
+    importer.check_now()
+    return jsonify(ok=True, queued=n)
 
 
 @app.post("/api/job/<jid>/tracks/revert")

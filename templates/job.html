@@ -7,7 +7,7 @@
 </div><span class="spacer"></span>
 {% if job.audio.state == 'ready' %}<a class="btn" href="/job/{{ job.id }}/listen" title="The player everyone sees">Simple mode</a>{% endif %}</div>
 
-{% if job.import and job.process.state != 'done' and job.import.review %}<div class="warn"><b>To finish this mix:</b><ul style="margin:6px 0 6px 20px;padding:0">{% for r in job.import.review %}<li>{{ r }}</li>{% endfor %}</ul>Then press Go at the bottom to split it and add it to everyone's list.</div>{% endif %}
+{% if job.import and job.process.state != 'done' and job.import.review %}<div class="warn"><b>To finish this mix:</b><ul style="margin:6px 0 6px 20px;padding:0">{% for r in job.import.review %}<li>{{ r }}</li>{% endfor %}</ul>Then press Go at the bottom to split it and add it to everyone's list.{% if lookup %}<div class="row" style="margin-top:8px"><button type="button" id="cn-go">Look it up on CueNation</button><span id="cn-msg">{{ (job.import.cuenation or {}).why or "" }}</span></div>{% endif %}</div>{% endif %}
 
 <!-- 1. Mix information -->
 <section class="card" id="mix">
@@ -52,11 +52,16 @@
 </section>
 
 {% if shows %}<datalist id="shows">{% for s in shows %}<option value="{{ s }}">{% endfor %}</datalist>{% endif %}
+<dialog id="paste-dlg"><div class="card-head"><h2>Paste a tracklist</h2><button type="button" onclick="this.closest('dialog').close()">Close</button></div>
+  <p class="mut">Copy the tracklist from a page such as 1001Tracklists, or a cue sheet, and paste it here. It replaces the tracks in the editor; nothing is saved until you press Save.</p>
+  <textarea id="paste-text" rows="14" style="width:100%" placeholder="00:00 Artist - Title&#10;04:30 Artist - Title"></textarea>
+  <div id="paste-err"></div>
+  <div class="row" style="margin-top:10px"><button type="button" id="paste-find">Find it on 1001Tracklists</button><span class="spacer"></span><button type="button" class="primary" id="paste-ok">Use this</button></div></dialog>
 <dialog id="cue-dlg"><div class="card-head"><h2>Cue file</h2>
   <div class="row"><a class="btn" id="cue-dl">Download</a><button onclick="this.closest('dialog').close()">Close</button></div></div>
   <pre class="cue" id="cue-text"></pre></dialog>
 
 <script>const JOB_ID = {{ job.id|tojson }}, CAN_LIKE = {{ 'true' if job.process.state == 'done' else 'false' }},
   IMPORTED = {{ (job.import is defined)|tojson }}, PID_KEY = {{ pid_key|tojson }}, LIKED_TRACKS = new Set({{ liked_tracks|tojson }});</script>
-<script src="{{ url_for('static', filename='job.js') }}?v=6"></script>
+<script src="{{ url_for('static', filename='job.js') }}?v=7"></script>
 {% endblock %}
