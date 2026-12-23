@@ -57,3 +57,22 @@ def tag_file(path, mix, track, art, whole=False):
         if art:
             f["covr"] = [MP4Cover(art, imageformat=MP4Cover.FORMAT_JPEG)]
         f.save()
+
+
+def set_cover(path, art):
+    """Replace a tagged file's cover (JPEG bytes, or None for no cover)."""
+    if path.lower().endswith(".mp3"):
+        try:
+            tags = ID3(path)
+        except ID3NoHeaderError:
+            tags = ID3()
+        tags.delall("APIC")
+        if art:
+            tags.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="Cover", data=art))
+        tags.save(path, v2_version=3)
+    else:
+        f = MP4(path)
+        f.pop("covr", None)
+        if art:
+            f["covr"] = [MP4Cover(art, imageformat=MP4Cover.FORMAT_JPEG)]
+        f.save()

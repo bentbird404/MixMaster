@@ -23,6 +23,18 @@ const MIXF = [["album", "Album (title)"], ["artist", "Album artist (performer)"]
 if (IMPORTED) MIXF.splice(1, 0, ["brand", "Show or series"]);
 const ORIGIN = IMPORTED ? "when it was imported" : "from the BBC page";
 
+async function useArt(f) {
+  const fd = new FormData(); fd.append("art", f);
+  try {
+    job = await api("/art", fd, true); st.artVer++; $("#mix-warn").innerHTML = "";
+    if (st.mixEdit) { $("#art").src = `/job/${JOB_ID}/art.jpg?v=${st.artVer}`; $("#art").style.visibility = ""; } else renderMix();
+  } catch (err) { $("#mix-warn").innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
+}
+document.addEventListener("paste", e => {      // a picture copied from anywhere becomes the artwork
+  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith("image/"));
+  if (f && $("#art-edit")) { e.preventDefault(); useArt(f); }
+});
+
 function renderMix() {
   const m = job.mix;
   $("#hdr-artist").textContent = m.artist; $("#hdr-album").textContent = m.album;
@@ -33,20 +45,29 @@ function renderMix() {
     $("#mix-btns").innerHTML = `<button id="mix-edit">Edit</button>`;
     $("#mix-edit").onclick = () => { st.mixEdit = true; renderMix(); };
     $("#mix-body").innerHTML = `<dl class="id3">${MIXF.map(([k, l]) => `<dt>${l}</dt><dd>${esc(m[k]) || '<span class="mut">—</span>'}</dd>`).join("")}</dl>`;
-    $("#art-edit").innerHTML = job.art.custom ? `<p class="mut">Custom artwork</p>` : "";
+    const found = job.art.found && !job.art.custom;
+    $("#art-edit").innerHTML = job.art.custom ? `<p class="mut">Custom artwork</p>`
+      : found ? `<p class="mut">Found on ${esc(job.art.found)}</p><button type="button" id="art-remove">Wrong picture: remove</button>`
+      : IMPORTED && !job.has_art ? `<p class="mut" id="art-msg">${job.art.looked ? "No artwork found" : "No artwork yet"}</p><button type="button" id="art-find">Find artwork</button>` : "";
+    const artAct = (id, path) => { if ($(id)) $(id).onclick = async e => {
+      e.target.disabled = true;
+      try { job = await api(path, {}); st.artVer++; renderMix(); if (job.message && $("#art-msg")) $("#art-msg").textContent = job.message; }
+      catch (err) { e.target.disabled = false; $("#mix-warn").innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
+    }; };
+    if (IMPORTED) {
+      const dated = /^\d{4}-\d\d-\d\d$/.test(m.date || "");
+      const q = dated ? `"${m.artist}" ${m.brand.replace(/^radio 1's /i, "")}` : `"${m.artist}" ${m.album} cover`;
+      $("#art-edit").insertAdjacentHTML("beforeend", `<p class="mut"><a href="https://www.google.com/search?udm=2&q=${encodeURIComponent(q)}" target="_blank" rel="noopener">Search Google Images</a>, copy a picture you like, then paste it anywhere on this page.</p>`);
+    }
+    artAct("#art-find", "/art/find"); artAct("#art-remove", "/art/remove");
     $("#mix-warn").innerHTML = "";
     return;
   }
   $("#mix-btns").innerHTML = `<button id="mix-revert" class="danger">Revert to original</button><button id="mix-cancel">Cancel</button><button id="mix-save" class="primary">Save</button>`;
   $("#mix-body").innerHTML = MIXF.map(([k, l]) => `<label class="field"><span>${l}</span>${k === "comments"
       ? `<textarea data-k="${k}" rows="4">${esc(m[k])}</textarea>` : `<input type="text" data-k="${k}"${k === "brand" ? ' list="shows"' : ""} value="${esc(m[k])}">`}</label>`).join("");
-  $("#art-edit").innerHTML = `<label class="field"><span>New artwork</span><input type="file" id="art-file" accept="image/jpeg,image/png"></label>`;
-  $("#art-file").onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
-    const fd = new FormData(); fd.append("art", f);
-    try { job = await api("/art", fd, true); st.artVer++; img.src = `/job/${JOB_ID}/art.jpg?v=${st.artVer}`; }
-    catch (err) { $("#mix-warn").innerHTML = `<div class="warn">${esc(err.message)}</div>`; }
-  };
+  $("#art-edit").innerHTML = `<label class="field"><span>New artwork</span><input type="file" id="art-file" accept="image/*"></label>`;
+  $("#art-file").onchange = e => { if (e.target.files[0]) useArt(e.target.files[0]); };
   $("#mix-cancel").onclick = () => { st.mixEdit = false; renderMix(); };
   $("#mix-save").onclick = async () => {
     const body = {}; document.querySelectorAll("#mix-body [data-k]").forEach(el => body[el.dataset.k] = el.value);
