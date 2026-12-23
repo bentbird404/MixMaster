@@ -207,9 +207,49 @@ def _clock(t):
     return n[0] * 3600 + n[1] * 60 + n[2] if len(n) == 3 else n[0] * 60 + n[1]
 
 
+CREDIT = re.compile(r"\([\d.,]+[km]?\)", re.I)      # 1001Tracklists: who added the track, then their points
+OWN_LINE = re.compile(r"\d{1,3}|w/|(\d{1,3}:)?\d{1,3}:\d\d", re.I)
+CAPS = {"ID", "VIP", "EP", "LP", "DJ", "MC", "UK", "US", "USA", "NYC", "TV", "II", "III", "IV", "VI", "VII", "VIII", "IX"}
+
+
+def _unlabel(title):
+    """"Title LABEL" without the record label, which is in capitals. A title all in capitals is left alone."""
+    words = title.split()
+    i = len(words)
+    while i > 1 and not re.search(r"[a-z]", words[i - 1]) and words[i - 1] not in CAPS:
+        i -= 1
+    while i < len(words) and re.fullmatch(r"0\d+|\w|\W+", words[i]):   # "Untitled 01 LABEL", "Side A LABEL"
+        i += 1
+    label = " ".join(words[i:])
+    return title if title.upper() == title or not re.search(r"[^\W\d]", label) else " ".join(words[:i])
+
+
+def _listing(text):
+    """Tracks from text copied off a 1001Tracklists page, [] if it isn't from there.
+    There each track is a run of lines: number (or w/), start, name and label, plays, who added it, their points."""
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    if sum(bool(CREDIT.fullmatch(l)) for l in lines) < 2:
+        return []
+    out = []
+    for i, line in enumerate(lines):
+        if not SEP.search(line):
+            continue
+        lead = []
+        for l in reversed(lines[max(0, i - 2):i]):
+            if not OWN_LINE.fullmatch(l):
+                break
+            lead.insert(0, l)
+        if lead or any(CREDIT.fullmatch(l) for l in lines[i + 1:i + 5]):
+            artist, title = _split_name(line)
+            time = next((l for l in lead if ":" in l), None)
+            out.append(dict(artist=artist, title=_unlabel(title), start=_clock(time) if time else None))
+    return out
+
+
 def pasted(text, duration):
     """Tracks from a pasted cue sheet or tracklist, untimed ones spaced evenly."""
     ts = [t for f in parse_cue(text)["files"] for t in f["tracks"]] if re.search(r"^\s*INDEX 0?1 ", text, re.M | re.I) else []
+    ts = ts or _listing(text)
     if not ts:
         # copied from a web page, the number or the time can be on a line of its own above the track
         out, lead = [], ""
