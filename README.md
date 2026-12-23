@@ -84,6 +84,10 @@ minute after its files stop changing.
   [CueNation](https://cuenation.com/?page=cues&folder=essentialmix) by date and artist (cuenation.py):
   its list once a week, and one page per mix. Times you already have never change. They stay under
   *To finish* so you can check they line up, with a button to split all of them at once.
+- **Mixes with no artwork** get some (artwork.py): mix CDs their cover, from MusicBrainz's Cover Art
+  Archive or iTunes, and episodes with a date, such as Essential Mixes, a photo of the artist from
+  Deezer. Files already split are updated. If it's the wrong picture, remove it on the mix's
+  page, or copy a better one from the web and paste it there.
 - **Paste tracklist** in the track editor takes text copied from any page, such as
   1001Tracklists. That site isn't read automatically: it has no public API.
 

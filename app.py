@@ -5,7 +5,7 @@ from flask import Flask, Response, abort, g, jsonify, redirect, render_template,
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
-import applog, auth, auto, bbcparse, catalog, cuenation, feeds, importer, jobs, mailer, requests_store, settings, stream, telegram, version
+import applog, artwork, auth, auto, bbcparse, catalog, cuenation, feeds, importer, jobs, mailer, requests_store, settings, stream, telegram, version
 
 applog.install()
 LOG = logging.getLogger("mixmaster")
@@ -62,6 +62,7 @@ auto.start()
 version.start()
 importer.start()
 cuenation.start()
+artwork.start()
 
 MIX_FIELDS = ("album", "artist", "year", "genre", "comments")
 
@@ -801,6 +802,7 @@ def api_mix(jid):
         m["date"] = d.group(1) if d else m["year"]
         if d:
             m["year"] = d.group(1)[:4]
+        job["art"].pop("looked", None)   # and for artwork
         if (job["import"].get("cuenation") or {}).get("state") == "none":
             del job["import"]["cuenation"]   # look it up again with the new details
     jobs.save(job)
@@ -822,15 +824,36 @@ def api_art(jid):
     f = request.files.get("art")
     if not f:
         abort(400)
-    data = f.read()
-    if not (data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n"):
-        return jsonify(error="Use a JPEG or PNG image"), 400
-    if data[:4] == b"\x89PNG":  # tags and cover.jpg expect JPEG: convert with ffmpeg
-        import subprocess
-        data = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-f", "image2",
-                               "-c:v", "mjpeg", "-q:v", "2", "pipe:1"], input=data,
-                              capture_output=True, check=True).stdout
-    jobs.set_art(job, data)
+    tmp = os.path.join(jobs.wdir(jid), "art.upload")
+    f.save(tmp)
+    try:
+        if not artwork.chosen(job, tmp):
+            return jsonify(error="That image couldn't be read"), 400
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return jsonify(_view(job))
+
+
+@app.post("/api/job/<jid>/art/find")
+def api_art_find(jid):
+    job = _job(jid)
+    try:
+        msg = artwork.look_up(job)
+    except Exception as e:
+        LOG.warning("artwork: %s", e)
+        return jsonify(error=f"Couldn't look for artwork: {e}"), 502
+    return jsonify(dict(_view(job), message=msg))
+
+
+@app.post("/api/job/<jid>/art/remove")
+def api_art_remove(jid):
+    job = _job(jid)
+    if not job["art"].get("found"):
+        return jsonify(error="Only artwork that was found online can be removed"), 400
+    if job["process"]["state"] in ("waiting", "running"):
+        return jsonify(error="Wait until the mix has finished splitting"), 409
+    artwork.remove(job)
     return jsonify(_view(job))
 
 
