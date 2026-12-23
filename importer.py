@@ -24,6 +24,7 @@ LOG = logging.getLogger("mixmaster")
 ROOT = os.path.join(settings.DATA, "import")
 DONE = os.path.join(ROOT, "imported")
 CDS = os.path.join(ROOT, jobs.CD_SHOW)
+COVERS = os.path.join(ROOT, "Covers")     # artwork.py takes covers from here; they stay where they are
 EVERY, QUIET = 30, 60     # seconds
 LONG = 20 * 60            # an audio file at least this long is a mix (or a part of one), not a track
 
@@ -557,7 +558,7 @@ def find(d=None, stray=None):
     files, dirs = _ls(d)
     out = []
     for x in dirs:
-        if x == DONE:
+        if x in (DONE, COVERS):
             continue
         name, tree = os.path.basename(x), _tree(x)
         has = any(_ext(f) in AUDIO for f in tree)
@@ -915,7 +916,7 @@ def _retire(item):
         os.rename(f, dest)
         dirs.add(os.path.dirname(f))
     for d in sorted(dirs, key=len, reverse=True):
-        while os.path.isdir(d) and d not in (ROOT, CDS) and d.startswith(ROOT + os.sep):
+        while os.path.isdir(d) and d not in (ROOT, CDS, COVERS) and d.startswith(ROOT + os.sep):
             left = os.listdir(d)
             if any(not (x.startswith("._") or x in (".DS_Store", "Thumbs.db", "desktop.ini")) for x in left):
                 break
@@ -949,7 +950,7 @@ def _sig(item):
 
 def scan():
     """One look at the folder: import what has settled. Returns the seconds to wait before the next look."""
-    for d in (DONE, CDS):
+    for d in (DONE, CDS, COVERS):
         os.makedirs(d, exist_ok=True)
     stray, view = [], []
     try:

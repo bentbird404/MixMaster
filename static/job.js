@@ -47,7 +47,7 @@ function renderMix() {
     $("#mix-body").innerHTML = `<dl class="id3">${MIXF.map(([k, l]) => `<dt>${l}</dt><dd>${esc(m[k]) || '<span class="mut">—</span>'}</dd>`).join("")}</dl>`;
     const found = job.art.found && !job.art.custom;
     $("#art-edit").innerHTML = job.art.custom ? `<p class="mut">Custom artwork</p>`
-      : found ? `<p class="mut">Found on ${esc(job.art.found)}</p><button type="button" id="art-remove">Wrong picture: remove</button>`
+      : found ? `<p class="mut">Found ${/folder$/.test(job.art.found) ? "in" : "on"} ${esc(job.art.found)}</p><button type="button" id="art-remove">Wrong picture: remove</button>`
       : IMPORTED && !job.has_art ? `<p class="mut" id="art-msg">${job.art.looked ? "No artwork found" : "No artwork yet"}</p><button type="button" id="art-find">Find artwork</button>` : "";
     const artAct = (id, path) => { if ($(id)) $(id).onclick = async e => {
       e.target.disabled = true;

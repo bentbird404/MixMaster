@@ -5,8 +5,12 @@ aren't sold any more), else from iTunes. An episode of a dated show (an Essentia
 gets a photo of the artist from Deezer. A picture is only used when the names match; with no match
 the mix is left as it is, and isn't looked up again unless asked to. None of these need an account.
 Artwork that came with a mix, or was chosen by hand, is never replaced.
+
+Covers in the drop folder's "Covers" folder come first, and replace a picture found online. They're
+named after the artist and the broadcast date: "2016-12-03 DJ Zinc.jpg".
 """
 import json, logging, os, re, threading, time, urllib.error
+from datetime import date as Date
 from urllib.parse import urlencode
 
 import bbcparse, importer, jobs, splitter
@@ -15,6 +19,7 @@ LOG = logging.getLogger("mixmaster")
 UA = "Mixmaster/1.0 (self-hosted mix library)"
 GAP = 1.5            # seconds between requests (MusicBrainz allows one a second)
 FILLER = {"the", "a", "an", "and", "dj", "vs", "with", "feat", "ft", "mixed", "by", "cd", "disc", "disk", "mix", "compiled", "various", "artists", "va", "unknown"}
+FOLDER = "your Covers folder"
 SEARCHES = {}        # job id: {running, message or error}, for searches started from a mix's page
 _lock = threading.Lock()       # one change to artwork at a time
 _turn = threading.Lock()       # one request at a time gets its turn
@@ -119,6 +124,59 @@ def _deezer(m):
             return
 
 
+def _covers():
+    """[(file, date or None, words of its name)] from the Covers folder."""
+    out = []
+    for f in importer._tree(importer.COVERS) if os.path.isdir(importer.COVERS) else []:
+        st = os.stat(f)
+        if importer._ext(f) in importer.IMAGE and time.time() - max(st.st_mtime, st.st_ctime) >= importer.QUIET:     # not one that's still being copied
+            day, _, rest = importer._dates(importer._stem(f))
+            out.append((f, day, _words(rest)))
+    return out
+
+
+def _cover_for(m, covers):
+    """The cover for a dated mix: the same artist, and the same date or a day either side. Some broadcasts are
+    listed a week out, so up to 8 days if the whole name matches. A cover without a date fits only by whole name."""
+    who = _words(m.get("artist"))
+    if not who or not re.fullmatch(r"\d{4}-\d\d-\d\d", m.get("date") or ""):
+        return None
+    best = []
+    for f, day, name in covers:
+        hit = len(who & name)
+        off = abs((Date.fromisoformat(day) - Date.fromisoformat(m["date"])).days) if day else 99
+        if off <= 1 and hit * 2 >= len(who) or off <= 8 and who <= name or not day and who == name:
+            best.append((off, -hit, len(name), len(f), f))
+    return min(best)[-1] if best else None
+
+
+def _use_covers():
+    """Give mixes their cover from the Covers folder."""
+    covers = None
+    for job in list(jobs.JOBS.values()):
+        if not job.get("import") or job["import"].get("pending") or job["process"]["state"] in ("waiting", "running") \
+                or job["art"].get("custom") or jobs.art_path(job) and job["art"].get("found") in (None, FOLDER):
+            continue
+        if covers is None:
+            covers = _covers()
+        _from_folder(job, covers)
+
+
+def _from_folder(job, covers):
+    f = _cover_for(job["mix"], covers)
+    if not f or os.path.basename(f) == job["art"].get("refused"):
+        return False
+    try:
+        data = importer._art_bytes(f, os.path.join(jobs.wdir(job["id"]), "art.cover"))
+        if not data:
+            return False
+        _set(job, data, FOLDER, replace=True, file=os.path.basename(f))
+    except OSError as e:
+        LOG.warning("artwork: couldn't use %s: %s", os.path.basename(f), e)
+        return False
+    return True
+
+
 def _sources(m):
     return [_deezer] if len(m.get("date") or "") == 10 else [_musicbrainz, _itunes]
 
@@ -160,10 +218,28 @@ def _apply_later(job):
     threading.Thread(target=run, daemon=True).start()
 
 
+def _set(job, data, where, replace=False, file=None):
+    """Save a found picture as the mix's art. False if it got art, or started splitting, in the meantime."""
+    with _lock:
+        if job["art"].get("custom") or jobs.art_path(job) and not replace or job["id"] not in jobs.JOBS or job["process"]["state"] in ("waiting", "running"):
+            return False
+        for n in ("cover.orig.jpg", "cover.jpg"):
+            with open(os.path.join(jobs.wdir(job["id"]), n), "wb") as f:
+                f.write(data)
+        job["art"].update(state="ready", custom=False, found=where, file=file, looked=time.time())
+        jobs.save(job)
+    _apply_later(job)
+    LOG.info("artwork: %s · %s: from %s", job["mix"]["artist"], job["mix"]["album"], where)
+    return True
+
+
 def look_up(job):
     """Find art for one mix. Returns a sentence saying what happened. Raises if a site can't be reached."""
     if not missing(job):
         return "This mix already has artwork"
+    job["art"].pop("refused", None)      # asked for: a cover that was removed before is fine again
+    if _from_folder(job, _covers()):
+        return f"Found in {FOLDER}"
     m, tmp = dict(job["mix"]), os.path.join(jobs.wdir(job["id"]), f"art.{threading.get_ident()}.tmp")
     down = None
     for source in _sources(m):
@@ -176,17 +252,7 @@ def look_up(job):
         except Exception as e:      # the next source may still have it
             down = e
         if data:
-            with _lock:
-                if jobs.art_path(job) or job["id"] not in jobs.JOBS or job["process"]["state"] in ("waiting", "running"):
-                    return "The mix changed in the meantime, so nothing was added"
-                for n in ("cover.orig.jpg", "cover.jpg"):
-                    with open(os.path.join(jobs.wdir(job["id"]), n), "wb") as f:
-                        f.write(data)
-                job["art"].update(state="ready", custom=False, found=where, looked=time.time())
-                jobs.save(job)
-            _apply_later(job)
-            LOG.info("artwork: %s · %s: from %s", m["artist"], m["album"], where)
-            return f"Found on {where}"
+            return f"Found on {where}" if _set(job, data, where) else "The mix changed in the meantime, so nothing was added"
     if down:
         raise down
     job["art"]["looked"] = time.time()
@@ -219,6 +285,7 @@ def remove(job):
             p = os.path.join(jobs.wdir(job["id"]), n)
             if os.path.exists(p):
                 os.remove(p)
+        job["art"].update(refused=job["art"].pop("file", None))      # not that cover again
         job["art"].pop("found", None)
         job["art"].update(state="none", custom=False, looked=time.time())
         jobs.save(job)
@@ -236,6 +303,7 @@ def chosen(job, path):
 
 
 def _pass():
+    _use_covers()
     if time.time() < _pause[0]:
         return
     for job in list(jobs.JOBS.values()):
