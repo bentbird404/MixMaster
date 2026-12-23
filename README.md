@@ -88,6 +88,9 @@ minute after its files stop changing.
   Archive or iTunes, and episodes with a date, such as Essential Mixes, a photo of the artist from
   Deezer. Files already split are updated. If it's the wrong picture, remove it on the mix's
   page, or copy a better one from the web and paste it there.
+- **Your own covers** for dated mixes go in `import/Covers`, named after the date and artist, such as
+  `2016-12-03 DJ Zinc.jpg`. They stay there, are used for mixes you add later too, and replace a picture
+  found online, but not one that came with the mix or that you chose.
 - **Paste tracklist** in the track editor takes text copied from any page, such as
   1001Tracklists. That site isn't read automatically: it has no public API.
 

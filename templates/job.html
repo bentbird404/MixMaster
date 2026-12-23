@@ -63,5 +63,5 @@
 
 <script>const JOB_ID = {{ job.id|tojson }}, CAN_LIKE = {{ 'true' if job.process.state == 'done' else 'false' }},
   IMPORTED = {{ (job.import is defined)|tojson }}, PID_KEY = {{ pid_key|tojson }}, LIKED_TRACKS = new Set({{ liked_tracks|tojson }});</script>
-<script src="{{ url_for('static', filename='job.js') }}?v=9"></script>
+<script src="{{ url_for('static', filename='job.js') }}?v=10"></script>
 {% endblock %}
