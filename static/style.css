@@ -337,3 +337,4 @@ button.fav.on,.ibtn.fav.on{color:#e8a200;border-color:#e8a200}
 
 /* welcome panel on the home page, until the user hides it */
 .welcome{border-color:var(--acc)}.welcome p{margin:0 0 8px}.welcome ul{margin:0 0 10px;padding-left:20px}.welcome li{margin:4px 0}
+@media (max-width:480px){header{flex-wrap:wrap;gap:6px 12px;padding:10px 16px}header nav{order:3;width:100%}}
