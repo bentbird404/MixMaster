@@ -38,7 +38,7 @@ PUBLIC = {"login", "login_otp", "signup", "confirm", "static", "healthz", "favic
           "podcast_all", "podcast_show", "podcast_ep"}   # podcast feeds check their own secret link
 VIEWER = {"index", "logout", "account", "listen_page", "audio", "art", "zipped", "api_job",
           "api_latest", "api_show", "api_picker", "api_favourite", "api_like", "api_track_like", "liked_tracks_csv", "api_requests", "api_request_add",
-          "shows_page", "show_page", "feeds_reset", "api_subscribe", "api_stream", "stream_audio", "api_lib_rows", "api_played"}
+          "shows_page", "show_page", "feeds_reset", "api_subscribe", "api_stream", "stream_audio", "api_lib_rows", "api_played", "api_welcome_hide"}
 VIEWER_JOB = {"listen_page", "audio", "art", "zipped", "api_job"}   # only finished mixes
 
 MAX_FAILS, WINDOW = 5, 15 * 60        # 5 wrong tries per 15 minutes, per IP and per name
@@ -452,6 +452,29 @@ def set_favourite(show, on, name=None):
         d[name] = f
         _write_json(FAVS, d)
     return f
+
+
+WELCOMED = os.path.join(os.path.dirname(USERS), "welcomed.json")
+
+
+def welcomed(name=None):
+    """True once a user has hidden the welcome panel on the home page."""
+    name = name or g.get("user") or "admin"
+    try:
+        return name in json.load(open(WELCOMED, encoding="utf-8"))
+    except Exception:
+        return False
+
+
+def set_welcomed(name=None):
+    name = name or g.get("user") or "admin"
+    with _ulock:
+        try:
+            d = json.load(open(WELCOMED, encoding="utf-8"))
+        except Exception:
+            d = {}
+        d[name] = time.strftime("%Y-%m-%d")
+        _write_json(WELCOMED, d)
 
 
 LIKES = os.path.join(os.path.dirname(USERS), "likes.json")

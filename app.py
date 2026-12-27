@@ -157,7 +157,7 @@ def api_lib_rows():
 @app.get("/")
 def index(error=None, status=200):
     return render_template("index.html", lib=_lib_json(_lib_rows(_my_lib())), favs=auth.favourites(),
-                           picker=catalog.shows(), allow_fetch=ALLOW_FETCH, error=error, import_host=settings.host_path(importer.ROOT),
+                           picker=catalog.shows(), allow_fetch=ALLOW_FETCH, error=error, welcome=not auth.welcomed(), import_host=settings.host_path(importer.ROOT),
                            me=g.get("user") or ""), status
 
 
@@ -480,6 +480,12 @@ def api_favourite():
         return jsonify(favourites=auth.set_favourite(b.get("show"), bool(b.get("on"))))
     except ValueError as e:
         return jsonify(error=str(e)), 400
+
+
+@app.post("/api/welcome/hide")
+def api_welcome_hide():
+    auth.set_welcomed()
+    return jsonify(ok=True)
 
 
 @app.get("/api/requests")

@@ -3,6 +3,24 @@
 {% if is_admin and pending_users %}<a class="card notice" href="/users">
   <b>{{ pending_users }} user{{ '' if pending_users == 1 else 's' }} waiting for approval</b>
   <span class="mut">{% if unconfirmed_users %}{{ unconfirmed_users }} {{ "hasn't" if unconfirmed_users == 1 else "haven't" }} confirmed their email yet. {% endif %}Review on the Users page →</span></a>{% endif %}
+{% if welcome %}<section class="card welcome" id="welcome" aria-labelledby="welcome-h">
+  <div class="card-head"><h2 id="welcome-h">Welcome to Mixmaster</h2><button type="button" id="welcome-hide">Hide this</button></div>
+  <p>Listen to BBC electronic mixes here, without a VPN.</p>
+  <ul>
+    <li><b>Play:</b> find a mix in the list below and press ▶.</li>
+    {% if allow_fetch %}<li><b>Request:</b> episodes marked Stream play straight from BBC Sounds. Press + to ask for one to be saved here and split into tracks.</li>{% endif %}
+    <li><b>Track times:</b> mixes are split using the track times where they're known. Where a time is missing, it's estimated by sharing the gap evenly between the tracks around it, so some tracks won't start in exactly the right place.</li>
+  </ul>
+  <div id="welcome-err" class="err" role="alert"></div>
+</section>
+<script>document.getElementById("welcome-hide").onclick = async e => {   // remembered per user, on every device
+  const b = e.currentTarget; b.disabled = true;
+  try {
+    const r = await fetch("/api/welcome/hide", { method: "POST" });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Couldn't hide this. Try again");
+    document.getElementById("welcome").remove();
+  } catch (err) { document.getElementById("welcome-err").textContent = err.message; b.disabled = false; }
+};</script>{% endif %}
 <section class="card" id="episodes">
   <div class="card-head"><div><h2>Episodes</h2><div class="mut" id="ep-meta">{{ lib|selectattr('state', 'equalto', 'split')|list|length }} split{% if allow_fetch %} · loading what's on BBC Sounds…{% endif %}</div></div>
     <div class="row" style="gap:8px;flex-wrap:nowrap"><select id="ep-sort" class="desk" aria-label="Sort"><option value="new">Newest</option><option value="dl">Recently split</option>{% if allow_fetch %}<option value="exp">Expiring soonest</option>{% endif %}</select>
