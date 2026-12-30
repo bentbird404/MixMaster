@@ -335,6 +335,9 @@ button.fav.on,.ibtn.fav.on{color:#e8a200;border-color:#e8a200}
 .mm-spin{animation:mm-spin .9s linear infinite}
 @keyframes mm-spin{to{transform:rotate(360deg)}}
 
-/* welcome panel on the home page, until the user hides it */
-.welcome{border-color:var(--acc)}.welcome p{margin:0 0 8px}.welcome ul{margin:0 0 10px;padding-left:20px}.welcome li{margin:4px 0}
+/* welcome panel on the home page; collapsed, only its heading bar is left */
+.welcome{border-color:var(--acc);padding:0 18px}.welcome h2 button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:16px 0 12px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.welcome.shut h2 button{padding:11px 0}.welcome .chev{flex:none;width:9px;height:9px;margin:4px 4px 0;border:solid var(--mut);border-width:2px 0 0 2px;transform:rotate(45deg)}.welcome.shut .chev{margin-top:-4px;transform:rotate(225deg)}
+#welcome-body{padding-bottom:10px}#welcome-err:not(:empty){padding-bottom:12px}
+.welcome p{margin:0 0 8px}.welcome ul{margin:0 0 10px;padding-left:20px}.welcome li{margin:4px 0}
 @media (max-width:480px){header{flex-wrap:wrap;gap:6px 12px;padding:10px 16px}header nav{order:3;width:100%}}

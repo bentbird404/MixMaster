@@ -1,6 +1,7 @@
-"""The welcome panel on the home page: its text (edited in Settings) and who has hidden it.
+"""The welcome panel on the home page: its text (edited in Settings) and who has collapsed it.
 
-Saving new text raises the version, so everyone sees the panel again, including people who hid it.
+Collapsed, it's a slim bar that opens again. Saving new text raises the version, so it opens for
+everyone again, including people who collapsed it.
 The text allows a little formatting: a blank line starts a paragraph, "- " starts a bullet,
 **bold**, and [words](/page or https://link). Everything else is shown as typed.
 """
@@ -47,7 +48,7 @@ def get():
 
 
 def update(text):
-    """Save the text. True if it changed, which shows it to everyone again. Empty turns the panel off."""
+    """Save the text. True if it changed, which opens it for everyone again. Empty turns the panel off."""
     text = str(text or "").replace("\r\n", "\n").strip()
     if len(text) > MAX:
         raise ValueError(f"Keep the welcome message under {MAX} characters")
@@ -59,16 +60,18 @@ def update(text):
     return True
 
 
-def show_to(name):
-    w = get()
-    return bool(w["text"]) and _load(SEEN).get(name) != w["version"]
+def is_open(name):
+    return _load(SEEN).get(name) != get()["version"]
 
 
-def hide(name, version):
-    """version: the one on the person's screen, so text saved since then still shows."""
+def set_open(name, version, on):
+    """version: the one on the person's screen, so text saved since then still opens."""
     with _lock:
         d = _load(SEEN)
-        d[name] = int(version)
+        if on:
+            d.pop(name, None)
+        else:
+            d[name] = int(version)
         _save(SEEN, d)
 
 

@@ -156,7 +156,7 @@ def api_lib_rows():
 
 def _welcome():
     me, w = g.get("user") or "admin", welcome.get()
-    return dict(html=welcome.html(w["text"]), version=w["version"]) if welcome.show_to(me) else None
+    return dict(html=welcome.html(w["text"]), version=w["version"], open=welcome.is_open(me)) if w["text"] else None
 
 
 @app.get("/")
@@ -516,13 +516,15 @@ def api_favourite():
         return jsonify(error=str(e)), 400
 
 
-@app.post("/api/welcome/hide")
-def api_welcome_hide():
+@app.post("/api/welcome")
+def api_welcome():
+    """Remember whether this person has the welcome panel open or collapsed."""
+    d = request.get_json(silent=True) or {}
     try:
-        version_seen = int((request.get_json(silent=True) or {}).get("version"))
+        version_seen = int(d.get("version"))
     except (TypeError, ValueError):
         return jsonify(error="Reload the page and try again"), 400
-    welcome.hide(g.get("user") or "admin", version_seen)
+    welcome.set_open(g.get("user") or "admin", version_seen, bool(d.get("open")))
     return jsonify(ok=True)
 
 

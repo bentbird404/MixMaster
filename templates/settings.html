@@ -37,7 +37,7 @@
   <input type="hidden" name="csrf" value="{{ csrf_token }}">
   <div class="card-head"><h2>Welcome message</h2>{% if wel_msg %}<span class="ok">✓ {{ wel_msg }}</span>{% endif %}</div>
   {% if wel_error %}<div class="warn">{{ wel_error }}</div>{% endif %}
-  <p class="mut">Shown at the top of the home page until each person hides it. When you save a change, everyone sees it again, even if they hid the last one. Leave it empty to turn it off.</p>
+  <p class="mut">Shown at the top of the home page. Each person can collapse it to a slim bar and open it again. When you save a change, it opens for everyone, even if they collapsed the last one. Leave it empty to turn it off.</p>
   <label class="field"><span>Message</span><textarea name="text" rows="14">{{ wel_text }}</textarea></label>
   <p class="mut">Start a line with <code>-</code> and a space for a bullet. Use <code>**bold**</code> and <code>[link words](/contact)</code>.</p>
   <p class="mut">{% if feedback_to %}Messages from the <a href="/contact">Contact page</a> go to {{ feedback_to }}, set by <code>MIXMASTER_ADMIN_EMAIL</code> in the server's <code>.env</code>.{% else %}<span class="err">The <a href="/contact">Contact page</a> can't send yet: set up email and <code>MIXMASTER_ADMIN_EMAIL</code> in the server's <code>.env</code>.</span>{% endif %}</p>
