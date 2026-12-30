@@ -160,10 +160,26 @@ def _welcome():
 
 
 @app.get("/")
-def index(error=None, status=200):
+def index():
     return render_template("index.html", lib=_lib_json(_lib_rows(_my_lib())), favs=auth.favourites(),
-                           picker=catalog.shows(), allow_fetch=ALLOW_FETCH, error=error, welcome=_welcome(), import_host=settings.host_path(importer.ROOT),
-                           me=g.get("user") or ""), status
+                           picker=catalog.shows(), allow_fetch=ALLOW_FETCH, welcome=_welcome(),
+                           me=g.get("user") or "")
+
+
+@app.get("/maintenance")
+def maintenance(error=None, status=200):
+    """Admin: the queue, old mixes from the drop folder, and Add unlisted."""
+    return render_template("maintenance.html", allow_fetch=ALLOW_FETCH, error=error,
+                           import_host=settings.host_path(importer.ROOT)), status
+
+
+@app.context_processor
+def _stuck_ctx():
+    """How many things on the Maintenance page have gone wrong, for the count on its tab."""
+    if not auth.is_admin():
+        return dict(stuck=0)
+    return dict(stuck=sum(q["state"] == "failed" for q in list(jobs.QUEUE)) + bool(importer.STATUS["error"])
+                + sum(i["state"] == "held" for i in list(importer.STATUS["items"])))
 
 
 @app.post("/new")
@@ -176,25 +192,25 @@ def new():
         # same as "Queue selected": the queue fetches the page, downloads and splits
         pid = bbcparse.episode_pid(url)
         if not pid:
-            return index(error="Use a BBC Sounds episode link like https://www.bbc.co.uk/sounds/play/m0034bt8", status=400)
-        return _queue_and_home(pid)
+            return maintenance(error="Use a BBC Sounds episode link like https://www.bbc.co.uk/sounds/play/m0034bt8", status=400)
+        return _queue_and_show(pid)
     try:
         if f and f.filename:
             html = f.read().decode("utf-8", "replace")
         elif url and ALLOW_FETCH:
             html = bbcparse.fetch_page(url)
         else:
-            return index(error="Upload the saved BBC Sounds page or paste its link.", status=400)
+            return maintenance(error="Upload the saved BBC Sounds page or paste its link.", status=400)
         mix = bbcparse.parse(html)
     except Exception as e:
-        return index(error=f"Couldn't read that page: {e}", status=400)
+        return maintenance(error=f"Couldn't read that page: {e}", status=400)
     existing = jobs.find_by_pid(mix.episode_pid)
     if existing and not auto:   # one version per episode: open the one we have
         return redirect(url_for("job_page", jid=existing["id"], existing=1))
     if not existing:
         existing = jobs.create(mix, (a.filename, a) if a and a.filename else None)
     if auto:
-        return _queue_and_home(mix.episode_pid, f"{mix.brand}: {mix.episode_title}")
+        return _queue_and_show(mix.episode_pid, f"{mix.brand}: {mix.episode_title}")
     return redirect(url_for("job_page", jid=existing["id"]))
 
 
@@ -203,7 +219,7 @@ def _known_episodes():
     return (catalog.load_cache() or {}).get("episodes", []) + [x for _, eps in list(catalog._brand_cache.values()) for x in eps]
 
 
-def _queue_and_home(pid, title=""):
+def _queue_and_show(pid, title=""):
     j = jobs.find_by_pid(pid)
     if j and j["process"]["state"] == "done":
         return redirect(url_for("job_page", jid=j["id"], existing=1))
@@ -211,7 +227,7 @@ def _queue_and_home(pid, title=""):
         e = next((e for e in _known_episodes() if e["pid"] == pid), None)
         title = f"{e['show']}: {e['title']}" if e else pid
     jobs.queue_add([dict(pid=pid, title=title)], True)
-    return redirect("/#queue")
+    return redirect("/maintenance#queue")
 
 
 @app.get("/job/<jid>")

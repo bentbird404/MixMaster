@@ -37,7 +37,7 @@ SPLIT_DIR = re.compile(r"^(split|tracks?|individual|separate|mp3s?|flac)$", re.I
 PART_NAME = re.compile(rf"[\W_]*(?<![a-z]){PART}(?![a-z0-9])\W*", re.I)
 VARIOUS = {"", "va", "various", "various artists", "unknown artist", "unknown"}
 
-STATUS = dict(items=[], checked=None, error=None)   # for the home page
+STATUS = dict(items=[], checked=None, error=None)   # for the Maintenance page
 _held = {}      # item key -> (signature, why it can't be imported)
 _seen = {}      # item key -> (signature, first seen like this)
 _probes = {}    # (path, size, mtime) -> probe()
@@ -1030,7 +1030,7 @@ def check_now():
 
 
 def view():
-    """For the home page: what's in the drop folder, and imported mixes that need finishing."""
+    """For the Maintenance page: what's in the drop folder, and imported mixes that need finishing."""
     todo = [dict(id=j["id"], name=f"{j['mix']['artist']} · {j['mix']['album']}", review=j["import"]["review"],
                  ready=bool(j["import"].get("ready")),
                  error=j["process"].get("error") if j["process"]["state"] == "failed" else None)

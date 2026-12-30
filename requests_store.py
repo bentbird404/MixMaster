@@ -80,7 +80,7 @@ def add(user, pid, title="", show="", image="", released="", expires=""):
         why = f"{user} is a host" if host else "Request approval is off"
         mailer.to_admin(f"Mixmaster request (queued): {r['show'] or r['title'] or pid}",
                         f"{user} asked for:\n{r['show']}\n{r['title']}\n{r['url']}\n\n"
-                        f"{why}, so it's been queued.\n{mailer.link('/#queue')}\n")
+                        f"{why}, so it's been queued.\n{mailer.link('/maintenance#queue')}\n")
         return r, "Requested and queued. You'll get an email when it's ready."
     mailer.to_admin(f"Mixmaster request: {r['show'] or r['title'] or pid}",
                     f"{user} asked for:\n{r['show']}\n{r['title']}\n{r['url']}\n\n"
