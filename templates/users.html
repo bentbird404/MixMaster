@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Users · Mixmaster{% endblock %}
+{% block body %}
+<h1>Users</h1>
+{% if not auth_on %}<div class="warn">Logins are turned off (<code>MIXMASTER_AUTH=off</code>), so anyone who can reach the app is admin.</div>{% endif %}
+{% if not mail_ok %}<div class="warn">Email isn't set up, so signup confirmations and notices aren't sent. Add the <code>SMTP_*</code> settings to the server's <code>.env</code> (see the README).</div>
+{% elif not admin_email %}<div class="warn">Set <code>MIXMASTER_ADMIN_EMAIL</code> in the server's <code>.env</code> to get emails about signups and requests.</div>{% endif %}
+{% if msg %}<p class="ok">✓ {{ msg }}</p>{% endif %}
+{% if error %}<div class="warn">{{ error }}</div>{% endif %}
+
+<section class="card">
+  <form method="post" class="row" style="margin-bottom:10px">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="action" value="approval">
+    <input type="hidden" name="value" value="{{ 'off' if approval_on else 'on' }}">
+    <span style="flex:1"><b>Approve new users:</b> {{ 'On' if approval_on else 'Off' }}<br>
+      <span class="mut">{{ "New users wait for you to approve them." if approval_on else "New users can log in as soon as they confirm their email. You'll still get an email for each one." }}</span></span>
+    <button class="{{ '' if approval_on else 'go' }}">{{ 'Turn off' if approval_on else 'Turn on' }}</button>
+  </form>
+  <p class="mut">Users can listen to and download finished mixes and request episodes. Nothing else. New users are <b>listeners</b>: their requests wait for your approval. <b>Hosts'</b> requests are queued straight away. {% if signup_on %}People sign up at <code>/signup</code> and confirm their email{% if approval_on %}, then wait here for you to approve them{% else %}, then they can log in straight away{% endif %}.{% else %}Signup is off (<code>MIXMASTER_SIGNUP=off</code>).{% endif %} The admin login (<b>{{ admin_user }}</b>) is set in the server's <code>.env</code>.</p>
+  {% if users %}<div class="tablewrap"><table class="users">
+  <tr><th>User</th><th>Email</th><th>Type</th><th>Status</th><th>Since</th><th></th></tr>
+  {% for name, u in users %}<tr>
+    <td><b>{{ name }}</b></td><td>{{ u.email }}</td>
+    <td>{% set host = u.type == 'host' %}<form method="post" action="/users" class="inline" title="{{ 'Hosts\' requests are queued straight away' if host else 'Listeners\' requests wait for your approval (unless approval is off in Settings)' }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="username" value="{{ name }}">
+      <input type="hidden" name="action" value="type"><input type="hidden" name="value" value="{{ 'listener' if host else 'host' }}">
+      <span class="badge {{ 'have' if host }}">{{ 'host' if host else 'listener' }}</span>
+      <button class="icon">{{ 'Make listener' if host else 'Make host' }}</button></form></td>
+    <td>{% if u.status == 'pending' %}<span class="badge exp-mid">waiting for approval</span>{% elif u.status == 'unconfirmed' %}<span class="badge">email not confirmed</span>{% elif u.status == 'disabled' %}<span class="badge exp-soon">off</span>{% else %}<span class="badge have">active</span>{% endif %}</td>
+    <td class="mut">{{ u.created }}</td>
+    <td style="white-space:nowrap"><form method="post" action="/users" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="username" value="{{ name }}">
+      {% if u.status != 'active' %}<button class="icon go" name="action" value="approve">{{ 'Turn on' if u.status == 'disabled' else 'Approve' }}</button>{% endif %}
+      {% if u.status == 'active' %}<button class="icon" name="action" value="disable">Turn off</button>{% endif %}
+      <button class="icon danger" name="action" value="delete" onclick="return confirm('Remove {{ name }}? This can\'t be undone.')">Remove</button></form>
+      {% if u.status == 'active' %}<details class="inline"><summary class="icon">Password</summary>
+        <form method="post" action="/users" class="row" style="margin-top:6px"><input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="username" value="{{ name }}"><input type="hidden" name="action" value="password">
+        <input type="password" name="password" placeholder="New password" autocomplete="new-password" minlength="8" required style="width:160px"><button class="icon">Set</button></form></details>{% endif %}
+    </td></tr>{% endfor %}
+  </table></div>{% else %}<p class="mut">No users yet.</p>{% endif %}
+</section>
+
+<form class="card" method="post" action="/users">
+  <h2>Add a user</h2>
+  <p class="mut">Added here, they're active straight away (no email confirmation).</p>
+  <input type="hidden" name="csrf" value="{{ csrf_token }}"><input type="hidden" name="action" value="add">
+  <div class="row">
+    <input type="text" name="username" placeholder="Username" autocomplete="off" autocapitalize="none" spellcheck="false" required style="flex:1;min-width:140px">
+    <input type="email" name="email" placeholder="Email" autocomplete="off" required style="flex:1;min-width:180px">
+    <input type="password" name="password" placeholder="Password (8+)" autocomplete="new-password" minlength="8" required style="flex:1;min-width:140px">
+    <button class="primary">Add</button></div>
+</form>
+{% endblock %}

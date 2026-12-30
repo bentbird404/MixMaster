@@ -10,6 +10,7 @@ class Track:
     start: int          # seconds from start of mix
     performer: str
     title: str
+    est: bool = False   # BBC gave no usable start time: this one is worked out by spread()
 
 
 @dataclass
@@ -38,7 +39,7 @@ class Mix:
 
     @property
     def album_title(self):
-        return f"({self.date}) {self.brand}"
+        return f"{self.brand} ({self.date})"
 
     @property
     def mp3_name(self):
@@ -73,6 +74,39 @@ def _track_title(t):
     return title
 
 
+def spread(starts, end):
+    """Give tracks without a time of their own an even share of the gap they sit in.
+
+    starts: seconds in track order, None where unknown. A track that starts at the same second as
+    the one before it counts as unknown too. Such a run, plus the timed track before it, is divided
+    equally up to the next known start (or `end`, the length of the mix). Unknown tracks before the
+    first known one share the time from 0. Returns [(start, estimated)].
+    """
+    out, i, n = [], 0, len(starts)
+    while i < n:
+        known = starts[i] is not None
+        a = starts[i] if known else 0
+        j = i + 1
+        while j < n and (starts[j] is None or known and starts[j] == a):
+            j += 1
+        b = max(a, starts[j] if j < n else int(end or 0))
+        out += [(a + (b - a) * k // (j - i), not known or k > 0) for k in range(j - i)]
+        i = j
+    return out
+
+
+def _in_order(segs):
+    """[(start or None, segment)]: timed ones by start; one without a time stays after the track BBC lists it after."""
+    keyed, last = [], -1
+    for s in segs:
+        start = (s.get("offset") or {}).get("start")
+        if start is not None:
+            start = last = int(start)
+        keyed.append((last, start, s))
+    keyed.sort(key=lambda k: k[0])   # stable
+    return [(start, s) for _, start, s in keyed]
+
+
 def parse(html, intro_label="Intro"):
     nd = _next_data(html)
     mods = {m.get("id"): m for m in _modules(nd)}
@@ -97,14 +131,14 @@ def parse(html, intro_label="Intro"):
         comments=((ep.get("synopses") or {}).get("medium") or (ep.get("synopses") or {}).get("short") or "").strip(),
         image_url=img,
     )
-    segs = [s for s in (mods.get("aod_tracks") or {}).get("data") or []
-            if s.get("segment_type") == "music" and s.get("offset")]
-    segs.sort(key=lambda s: s["offset"]["start"])
-    if segs and segs[0]["offset"]["start"] > 0 and intro_label:
+    segs = _in_order([s for s in (mods.get("aod_tracks") or {}).get("data") or []
+                      if s.get("segment_type") == "music"])
+    if segs and (segs[0][0] or 0) > 0 and intro_label:
         mix.tracks.append(Track(0, brand, intro_label))
-    for s in segs:
+    times = spread([start for start, _ in segs], mix.duration)
+    for (_, s), (start, est) in zip(segs, times):
         t = s.get("titles") or {}
-        mix.tracks.append(Track(int(s["offset"]["start"]), (t.get("primary") or "").strip(), _track_title(t)))
+        mix.tracks.append(Track(start, (t.get("primary") or "").strip(), _track_title(t), est))
     return mix
 
 
@@ -113,7 +147,8 @@ def _q(s):
 
 
 def cue_time(sec):
-    return f"{sec // 60:02d}:{sec % 60:02d}:00"   # minutes run past 60 (common cue-sheet convention for long mixes)
+    whole = int(sec)
+    return f"{whole // 60:02d}:{whole % 60:02d}:{min(74, round((sec - whole) * 75)):02d}"   # minutes run past 60 (common cue-sheet convention for long mixes)
 
 
 def to_cue(mix):
@@ -137,9 +172,12 @@ def from_cue(mix, cue_text):
                 if key == "PERFORMER":
                     mix.artist = val
                 else:
-                    mt = re.match(r"\((\d{4}-\d{2}-\d{2})\)\s*(.*)", val)
+                    mt = re.fullmatch(r"(.*?)\s*\((\d{4}-\d{2}-\d{2})\)", val)       # "Show (date)"
+                    mo = re.fullmatch(r"\((\d{4}-\d{2}-\d{2})\)\s*(.*)", val)       # older "(date) Show"
                     if mt:
-                        mix.date, mix.brand = mt.groups()
+                        mix.brand, mix.date = mt.groups()
+                    elif mo:
+                        mix.date, mix.brand = mo.groups()
             else:
                 cur["performer" if key == "PERFORMER" else "title"] = val
         elif line.startswith("TRACK"):
@@ -155,14 +193,14 @@ def from_cue(mix, cue_text):
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
 
-def http_get(url, timeout=30, tries=6, log=print):
+def http_get(url, timeout=30, tries=6, log=print, ua=None):
     """GET with retry + exponential backoff (2,4,8,16,32s): the VPN can drop for ~30s
     while the watchdog switches servers. 4xx other than 403/429 fails at once."""
     import time, urllib.request, urllib.error
     delay = 2
     for attempt in range(1, tries + 1):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            req = urllib.request.Request(url, headers={"User-Agent": ua or UA})
             return urllib.request.urlopen(req, timeout=timeout).read()
         except urllib.error.HTTPError as e:
             if e.code < 500 and e.code not in (403, 429) or attempt == tries:
@@ -177,12 +215,49 @@ def http_get(url, timeout=30, tries=6, log=print):
         delay *= 2
 
 
+PID_RE = re.compile(r"[bcdfghjklmnpqrstvwxyz][0-9bcdfghjklmnpqrstvwxyz]{7}")   # BBC programme ids
+BBC_HOSTS = {"www.bbc.co.uk", "bbc.co.uk", "www.bbc.com", "bbc.com"}
+
+
+def episode_pid(text):
+    """The episode id from a pasted BBC Sounds link or a bare id, or None.
+
+    Only https?://(www.)bbc.co.uk|bbc.com/sounds/play/<id> is accepted, with no
+    credentials or port. Nothing else from the text is ever used: the app only
+    requests URLs it builds itself from the id.
+    """
+    from urllib.parse import urlsplit
+    t = str(text or "").strip()
+    if not t or len(t) > 300 or any(ord(c) < 33 or ord(c) == 127 for c in t):
+        return None
+    if PID_RE.fullmatch(t):
+        return t
+    try:
+        u = urlsplit(t if "://" in t else "https://" + t)
+        host, port = (u.hostname or "").lower(), u.port
+    except ValueError:
+        return None
+    if u.scheme not in ("http", "https") or u.username or u.password or port or host not in BBC_HOSTS:
+        return None
+    m = re.fullmatch(r"/sounds/play/([0-9a-z]{8})/?", u.path)
+    return m.group(1) if m and PID_RE.fullmatch(m.group(1)) else None
+
+
 def fetch_page(pid_or_url, log=print):
     """Direct mode: needs the server's traffic to exit in the UK."""
-    m = re.search(r"([a-z0-9]{8})/?(?:[?#].*)?$", pid_or_url.strip())
-    if not m:
-        raise ValueError("That doesn't look like a BBC Sounds episode link")
-    return http_get(f"https://www.bbc.co.uk/sounds/play/{m.group(1)}", log=log).decode("utf-8")
+    pid = episode_pid(pid_or_url)
+    if not pid:
+        raise ValueError("Use a BBC Sounds episode link like https://www.bbc.co.uk/sounds/play/m0034bt8")
+    return http_get(f"https://www.bbc.co.uk/sounds/play/{pid}", log=log).decode("utf-8")
+
+
+def _refusal(result):
+    """Plain words for media selector refusals."""
+    if result == "geolocation":
+        return "BBC thinks this server is outside the UK. Check the VPN is connected to a UK server."
+    if result in ("selectionunavailable", "notfound"):
+        return "BBC no longer offers this episode (it has probably expired), so it can't be downloaded."
+    return f"BBC refused the download ({result}). Is traffic going through the UK VPN?"
 
 
 def stream_url(version_pid, log=print):
@@ -190,9 +265,16 @@ def stream_url(version_pid, log=print):
     The signed link is valid ~6h, so call this right before downloading."""
     url = ("https://open.live.bbc.co.uk/mediaselector/6/select/version/2.0/"
            f"mediaset/pc/vpid/{version_pid}/format/json")
-    j = json.loads(http_get(url, log=log))
+    import urllib.error
+    try:
+        j = json.loads(http_get(url, tries=3, log=log))
+    except urllib.error.HTTPError as e:   # it answers 403/404 with a JSON reason
+        try:
+            j = json.loads(e.read())
+        except Exception:
+            raise e
     if "media" not in j:
-        raise RuntimeError(f"Media selector refused: {j.get('result', j)} (is traffic routed via the UK?)")
+        raise RuntimeError(_refusal(j.get("result")))
     best = max(j["media"], key=lambda m: int(m.get("bitrate") or 0))
     conns = [c for c in best["connection"] if c["protocol"] == "https" and c["transferFormat"] == "hls"]
     conns.sort(key=lambda c: int(c.get("priority") or 99))
