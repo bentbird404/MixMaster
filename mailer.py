@@ -30,8 +30,10 @@ def link(path, fallback_base=""):
     return (PUBLIC_URL or fallback_base.rstrip("/")) + path
 
 
-def _send(to, subject, body):
+def _send(to, subject, body, reply_to=""):
     msg = EmailMessage()
+    if reply_to:
+        msg["Reply-To"] = reply_to
     msg["From"], msg["To"], msg["Subject"] = FROM, to, subject
     msg["Date"], msg["Message-ID"] = formatdate(localtime=True), make_msgid(domain=parseaddr(FROM)[1].split("@")[-1] or None)
     msg.set_content(body)
@@ -67,6 +69,14 @@ def send(to, subject, body):
             LOG.warning("email to %s failed: %s", to, e)
     threading.Thread(target=run, daemon=True).start()
     return True
+
+
+def send_now(to, subject, body, reply_to=""):
+    """Send while the caller waits. Raises if email isn't set up or the message didn't go."""
+    if not to or not configured():
+        raise RuntimeError("email isn't set up (SMTP_HOST, SMTP_FROM and MIXMASTER_ADMIN_EMAIL)")
+    _send(to, subject, body, reply_to)
+    LOG.info("email sent to %s: %s", to, subject)
 
 
 def to_admin(subject, body):

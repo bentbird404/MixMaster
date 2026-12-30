@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Contact · Mixmaster{% endblock %}
+{% block body %}
+<h1>Contact</h1>
+{% if sent %}<section class="card"><h2>Thanks, your message was sent</h2>
+  <p>{% if email %}Any reply will go to {{ email }}.{% else %}Thanks for the feedback.{% endif %}</p>
+  <a class="btn" href="/">Back to the mixes</a></section>
+{% else %}<form class="card" method="post" action="/contact">
+  <p style="margin-top:0">Send feedback, report a problem or ask a question. It's emailed straight to the person who runs Mixmaster.</p>
+  {% if error %}<div class="warn" role="alert">{{ error }}</div>{% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <label class="field"><span>Your message</span>
+    <textarea name="message" rows="8" maxlength="5000" required>{{ message }}</textarea></label>
+  <p class="mut">If something won't play, say which mix it was, and which phone or browser you're using.{% if email %} Any reply will go to {{ email }}.{% endif %}</p>
+  <button class="primary">Send</button>
+</form>{% endif %}
+{% endblock %}

@@ -6,7 +6,7 @@ from werkzeug.exceptions import HTTPException
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(asctime)s %(message)s")
 
-import applog, artwork, auth, auto, bbcparse, catalog, cuenation, feeds, importer, jobs, mailer, requests_store, settings, stream, telegram, version
+import applog, artwork, auth, auto, bbcparse, catalog, cuenation, feeds, importer, jobs, mailer, requests_store, settings, stream, telegram, version, welcome
 
 applog.install()
 LOG = logging.getLogger("mixmaster")
@@ -154,10 +154,15 @@ def api_lib_rows():
     return jsonify(_lib_json(_lib_rows(_my_lib())))
 
 
+def _welcome():
+    me, w = g.get("user") or "admin", welcome.get()
+    return dict(html=welcome.html(w["text"]), version=w["version"]) if welcome.show_to(me) else None
+
+
 @app.get("/")
 def index(error=None, status=200):
     return render_template("index.html", lib=_lib_json(_lib_rows(_my_lib())), favs=auth.favourites(),
-                           picker=catalog.shows(), allow_fetch=ALLOW_FETCH, error=error, import_host=settings.host_path(importer.ROOT),
+                           picker=catalog.shows(), allow_fetch=ALLOW_FETCH, error=error, welcome=_welcome(), import_host=settings.host_path(importer.ROOT),
                            me=g.get("user") or ""), status
 
 
@@ -269,7 +274,8 @@ def _settings(**kw):
                            deploy_dir=settings.DEPLOY_DIR, auto=auto.load(), next_auto=auto.next_run(),
                            tz=os.environ.get("TZ") or "UTC",
                            approve_requests=requests_store.needs_approval(), picker=catalog.shows(),
-                           tg=telegram.summary(), public_url=mailer.PUBLIC_URL, **kw)
+                           tg=telegram.summary(), public_url=mailer.PUBLIC_URL,
+                           **{"wel_text": welcome.get()["text"], "feedback_to": mailer.configured() and mailer.ADMIN_EMAIL, **kw})
 
 
 @app.get("/settings/<path:sub>")
@@ -317,6 +323,18 @@ def settings_telegram():
     except Exception as e:
         return _tg_done(error=str(e))
     return _tg_done()
+
+
+@app.post("/settings/welcome")
+def settings_welcome():
+    text = request.form.get("text", "")
+    try:
+        changed = welcome.update(text)
+    except ValueError as e:
+        return _settings(wel_error=str(e), wel_text=text), 400
+    if not changed:
+        return _settings(wel_msg="No changes")
+    return _settings(wel_msg="Saved. Everyone will see it next time" if text.strip() else "Saved. The panel is off")
 
 
 @app.post("/settings/requests")
@@ -480,6 +498,50 @@ def api_favourite():
         return jsonify(favourites=auth.set_favourite(b.get("show"), bool(b.get("on"))))
     except ValueError as e:
         return jsonify(error=str(e)), 400
+
+
+@app.post("/api/welcome/hide")
+def api_welcome_hide():
+    try:
+        version_seen = int((request.get_json(silent=True) or {}).get("version"))
+    except (TypeError, ValueError):
+        return jsonify(error="Reload the page and try again"), 400
+    welcome.hide(g.get("user") or "admin", version_seen)
+    return jsonify(ok=True)
+
+
+_feedback = {}   # user -> times of recent messages
+FEEDBACK_MAX, FEEDBACK_WINDOW = 5, 3600
+
+
+@app.route("/contact", methods=["GET", "POST"])
+def contact():
+    """Feedback, emailed to the admin. Sent while the person waits, so they're only thanked if it went."""
+    me = g.get("user") or "admin"
+    email, text, error = auth.user_email(me) or "", "", None
+    if request.method == "POST":
+        text = (request.form.get("message") or "").strip()
+        recent = [t for t in _feedback.get(me, []) if time.time() - t < FEEDBACK_WINDOW]
+        if not text:
+            error = "Write a message first"
+        elif len(text) > 5000:
+            error = "Keep it under 5,000 characters"
+        elif len(recent) >= FEEDBACK_MAX:
+            error = "You've sent a few messages already. Try again in an hour."
+        else:
+            try:
+                mailer.send_now(mailer.ADMIN_EMAIL, f"Mixmaster feedback from {me}",
+                                f"{text}\n\n--\nFrom: {me}{f' <{email}>' if email else ''}\n"
+                                f"Browser: {(request.user_agent.string or 'unknown')[:300]}\n", reply_to=email)
+            except Exception as e:
+                LOG.warning("feedback from %s wasn't sent: %s", me, e)
+                error = "Your message couldn't be sent. It's still here, so please try again later."
+            else:
+                _feedback[me] = recent + [time.time()]
+                _did("sent feedback")
+                return redirect(url_for("contact", sent=1))
+    return render_template("contact.html", sent=request.args.get("sent") == "1" and not error, email=email,
+                           message=text, error=error), (400 if error else 200)
 
 
 @app.get("/api/requests")
