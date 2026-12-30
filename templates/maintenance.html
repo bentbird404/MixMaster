@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Maintenance · Mixmaster{% endblock %}
+{% block body %}
+<h1>Maintenance</h1>
+{% if allow_fetch %}
+<section class="card" id="queue">
+  <div class="card-head"><div><h2>Queue</h2><div class="mut">Downloads run one after another, even with this page closed.</div></div>
+    <button id="q-start" title="Retry anything that failed and make sure the queue is running">Start queue</button></div>
+  <div id="q-list"><p class="mut">Loading…</p></div>
+</section>
+{% endif %}
+
+<section class="card" id="import">
+  <div class="card-head"><div><h2>Old mixes</h2><div class="mut">From <code>{{ import_host }}</code>. A mix is added once its files have stopped changing for a minute.</div></div>
+    <button id="imp-check" title="Look at the folder now, and try the ones that couldn't be added again">Check again</button></div>
+  <div id="imp-list"><p class="mut">Loading…</p></div>
+</section>
+
+<form class="card" id="new" method="post" action="/new" enctype="multipart/form-data">
+  <div class="card-head"><div><h2>Add unlisted</h2><div class="mut">An episode that isn't in the Episodes list on the home page. You'll check the details before anything is downloaded.</div>
+    <div class="mut">For mixes you already have as files, copy them into <code>{{ import_host }}</code> on the server.</div></div></div>
+  {% if error %}<div class="warn">{{ error }}</div><script>addEventListener("DOMContentLoaded", () => document.getElementById("new").scrollIntoView())</script>{% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  {% if allow_fetch %}
+  <label class="field"><span>BBC Sounds episode link</span>
+    <input type="text" name="url" id="url" placeholder="&lt;Paste Here&gt;"></label>
+  <p class="mut">or upload the saved page (in Safari: File → Save As, Format: Page Source)</p>
+  {% else %}<p class="mut">Upload the saved BBC Sounds page (in Safari: File → Save As, Format: Page Source)</p>{% endif %}
+  <input type="file" name="html" accept=".html,.htm">
+  <label class="field" style="margin-top:14px"><span>Audio (optional)</span></label>
+  <p class="mut" style="margin-top:-6px">Leave empty to download it from BBC on the next page, or upload an mp3/m4a you already have.</p>
+  <input type="file" name="audio" accept="audio/*,.m4a,.mp3">
+  <div class="row" style="margin-top:14px"><span class="spacer"></span>
+    <label class="mut" title="Queue it to download and split straight away, instead of opening its details first"><input type="checkbox" name="auto" value="1" checked> Auto process with defaults</label>
+    <button class="primary">Go</button></div>
+</form>
+<script src="{{ url_for('static', filename='maintenance.js') }}?v=1"></script>
+{% endblock %}

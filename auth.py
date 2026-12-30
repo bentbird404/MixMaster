@@ -153,7 +153,7 @@ def _deny(code, msg, login=False):
         if code == 403 and "expired" in msg:
             p = request.path
             return redirect(p if p in ("/login", "/signup", "/settings", "/users") else
-                            "/users" if p.startswith("/users") else "/")
+                            "/users" if p.startswith("/users") else "/maintenance" if p == "/new" else "/")
         return msg, code, {"Content-Type": "text/plain; charset=utf-8"}
     if login:
         return redirect(url_for("login", next=request.full_path.rstrip("?")))

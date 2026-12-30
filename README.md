@@ -35,11 +35,14 @@ BBC Sounds streams only play in the UK, so the app runs inside a
   (for you and for users). Picking one lists all of that show's available episodes, which
   helps with shows that put out several at once. A show's page is only read from BBC when
   someone picks it (or it's one of your favourites), then cached for an hour.
+- A banner shows when users are waiting for approval.
+
+**Maintenance page (admin)**: a count on its tab says how many downloads failed or old mixes couldn't be added.
 - **Queue**: downloads run one at a time, even with the page closed. **Start queue**
   retries anything that failed and restarts the queue if it ever stops.
 - **Add unlisted**: paste a BBC Sounds episode link, or upload a saved episode page, for
   episodes that aren't in the list.
-- A banner shows when users are waiting for approval.
+- **Old mixes**: what's in the drop folder, and imported mixes that need finishing (see below).
 
 **Editing an episode**
 - Album tags (artist, album, year, genre, comment) and the tracklist: add, remove,
@@ -74,7 +77,7 @@ minute after its files stop changing.
 - Dated mixes are named `Show (YYYY-MM-DD)` like BBC ones; undated ones keep their title.
 - With a `.cue`, or a text tracklist (`.txt`, `.nfo`, `.rtf`) with a time on every track: split
   straight away. Without times, or if something's unclear, it waits under **Old mixes** on the
-  home page: press ⏱ on each track as it starts and the untimed ones around it even out, then Go.
+  Maintenance page: press ⏱ on each track as it starts and the untimed ones around it even out, then Go.
 - Already split: the tracks are joined for playback, and the split files are used as they are.
 - mp3 and AAC aren't re-encoded; other formats become 320k mp3. The cover is an image in the
   folder, or the one embedded in the audio.

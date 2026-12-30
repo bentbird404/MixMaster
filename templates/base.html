@@ -29,6 +29,7 @@
 <a href="/shows" class="{{ 'on' if p.startswith('/shows') }}">Shows</a>
 {% if not is_admin %}<a href="/contact" class="{{ 'on' if p == '/contact' }}">Contact</a>{% endif %}
 {% if is_admin %}<a href="/users" class="{{ 'on' if p == '/users' }}">Users{% if pending_users %} <span class="count">{{ pending_users }}</span>{% endif %}</a>
+<a href="/maintenance" class="{{ 'on' if p in ('/maintenance', '/new') }}">Maintenance{% if stuck %} <span class="count" title="Failed downloads, and old mixes that couldn't be added">{{ stuck }}</span>{% endif %}</a>
 <a href="/about" class="{{ 'on' if p == '/about' }}">About</a>
 <a href="/settings" class="{{ 'on' if p == '/settings' }}">Settings</a>{% endif %}
 {% endif %}</nav>
